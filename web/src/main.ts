@@ -6,6 +6,7 @@ import { state } from './state';
 import { homeView } from './views/home';
 import { resultsView } from './views/results';
 import { codeView } from './views/code';
+import { catalogsView, catalogEntryView } from './views/catalogs';
 import { graphView } from './views/graph';
 import { aboutView } from './views/about';
 import { setupView } from './views/setup';
@@ -43,7 +44,13 @@ async function render() {
         out = { el: homeView(), title: 'Icdex - ICD-11 search' };
         break;
       case 'search':
-        out = await resultsView(route.q, route.p);
+        out = await resultsView(route.q, route.p, route.source);
+        break;
+      case 'catalogs':
+        out = await catalogsView();
+        break;
+      case 'catalog':
+        out = await catalogEntryView(route.id, route.key);
         break;
       case 'code':
         out = await codeView(route.key);

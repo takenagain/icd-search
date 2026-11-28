@@ -35,8 +35,8 @@ const MIME = {
 
 function cacheControl(path) {
   if (path.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
-  if (/^\/data\/shard-\d+\.[0-9a-f]{10}\.ndjson/.test(path)) return 'public, max-age=31536000, immutable';
-  if (path === '/data/manifest.json') return 'public, max-age=60, must-revalidate';
+  if (/^\/data\/(?:shard-\d+|icf|medicines|ichi)\.[0-9a-f]{10}\.ndjson/.test(path)) return 'public, max-age=31536000, immutable';
+  if (path === '/data/manifest.json' || path === '/data/catalogs.json') return 'public, max-age=60, must-revalidate';
   return 'no-cache';
 }
 
@@ -57,7 +57,7 @@ const server = createServer((req, res) => {
   if (path.includes('..')) return (res.writeHead(400), res.end());
   // Same routing as docker/sws.base.toml: the app's own routes answer index.html with 200 (codes contain dots,
   // /code/8B88.0, so routes match by prefix); any other missing path is a 404 whose body is index.html.
-  const isRoute = path === '/search' || path === '/about' || /^\/(code|graph)\/.+/.test(path);
+  const isRoute = path === '/search' || path === '/about' || path === '/catalogs' || /^\/(code|graph|catalog)\/.+/.test(path);
   let file = join(root, path);
   let status = 200;
   if (isRoute || !existsSync(file) || statSync(file).isDirectory()) {

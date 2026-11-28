@@ -1,5 +1,6 @@
 import { h } from '../ui/h';
 import { client } from '../client';
+import { catalogs } from '../catalogs';
 import { footer, page, topBar, fmt } from '../ui/shell';
 import { href } from '../router';
 import { attachPreview } from '../ui/preview';
@@ -53,6 +54,16 @@ export async function codeView(key: string): Promise<{ el: HTMLElement; title: s
   if (d.codedElsewhere.length) main.append(linkSection('Coded elsewhere', d.codedElsewhere, 'Conditions that belong here in the foundation but are coded in another place.'));
   if (d.axes.length) main.append(axesSection(d));
   if (d.seeAlso.length) main.append(relSection('See also', d.seeAlso, d.seeAlso.length, 'Related entries in the maternal and perinatal chapters.'));
+  const crossReferences = await client.relatedCatalogs(d.code);
+  if (crossReferences.length) {
+    main.append(h('section', { class: 'related', 'aria-label': 'Related catalog entries' },
+      h('h2', null, 'Related catalog entries'),
+      h('ul', { class: 'rels' }, crossReferences.map((item) => h('li', { class: 'rel' },
+        h('a', { href: href.catalog(item.catalog, item.key) }, item.code ? `${item.code} ${item.title}` : item.title),
+        ' ', h('span', { class: 'hint' }, catalogs[item.catalog].name, item.catalog === 'medicines' ? ' · WHO-listed indication' : ' · Shared WHO concept'),
+      ))),
+    ));
+  }
   if (d.relatedImpairment.length) main.append(h('section', null, h('h2', null, 'Related impairments'), terms(d.relatedImpairment)));
   if (d.parent) main.append(relSection('Parent', [d.parent], 1));
   if (d.children.total) main.append(relSection('Children', d.children.items, d.children.total, undefined, 12));

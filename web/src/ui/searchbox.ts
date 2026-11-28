@@ -2,11 +2,12 @@
 import { h, clear } from './h';
 import { client } from '../client';
 import { href, navigate } from '../router';
+import { catalogs, type SearchSource } from '../catalogs';
 import type { Suggestion } from '../types';
 
 let uid = 0;
 
-export function SearchBox(opts: { value?: string; big?: boolean; autofocus?: boolean }): HTMLElement {
+export function SearchBox(opts: { value?: string; big?: boolean; autofocus?: boolean; source?: SearchSource }): HTMLElement {
   const id = `sb${++uid}`;
   const input = h('input', {
     id: `${id}-q`,
@@ -14,13 +15,13 @@ export function SearchBox(opts: { value?: string; big?: boolean; autofocus?: boo
     type: 'search',
     name: 'q',
     value: opts.value ?? '',
-    placeholder: 'Search diseases, symptoms, codes',
+    placeholder: 'Search diseases, medicines, procedures, codes',
     autocomplete: 'off',
     autocapitalize: 'off',
     spellcheck: 'false',
     enterkeyhint: 'search',
     role: 'combobox',
-    'aria-label': 'Search ICD-11',
+    'aria-label': 'Search ICD-11 and catalogs',
     'aria-autocomplete': 'list',
     'aria-expanded': 'false',
     'aria-controls': `${id}-list`,
@@ -47,10 +48,10 @@ export function SearchBox(opts: { value?: string; big?: boolean; autofocus?: boo
   };
   const choose = (s: Suggestion) => {
     close();
-    if (s.kind === 'code') navigate(href.code(s.key));
+    if (s.kind === 'code') navigate(s.catalog ? href.catalog(s.catalog, s.key) : href.code(s.key));
     else {
       input.value = s.text;
-      navigate(href.search(s.text));
+      navigate(href.search(s.text, 1, s.catalog ?? opts.source));
     }
   };
   const mark = (i: number) => {
@@ -70,6 +71,7 @@ export function SearchBox(opts: { value?: string; big?: boolean; autofocus?: boo
         'li',
         { id: `${id}-o${i}`, role: 'option', 'aria-selected': 'false', onMousedown: (e: Event) => { e.preventDefault(); choose(s); } },
         s.kind === 'code' ? [h('span', { class: 'chip' }, s.text), h('span', { class: 'sub' }, s.title)] : [highlightPrefix(s.text, q)],
+        s.catalog ? h('span', { class: 'hint suggest-source' }, catalogs[s.catalog].name) : null,
       );
       list.appendChild(li);
     });
@@ -88,7 +90,7 @@ export function SearchBox(opts: { value?: string; big?: boolean; autofocus?: boo
     timer = window.setTimeout(async () => {
       const mine = ++seq;
       try {
-        const r = await client.suggest(q, 8);
+        const r = await client.suggest(q, 8, opts.source);
         if (mine === seq && document.activeElement === input) {
           items = r;
           show(q);
@@ -116,7 +118,7 @@ export function SearchBox(opts: { value?: string; big?: boolean; autofocus?: boo
     e.preventDefault();
     const q = input.value.trim();
     close();
-    if (q) navigate(href.search(q));
+    if (q) navigate(href.search(q, 1, opts.source));
   });
   return form;
 }

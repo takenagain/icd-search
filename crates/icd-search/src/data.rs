@@ -44,6 +44,8 @@ pub struct Axis {
 pub struct Entity {
     pub id: String,
     #[serde(default)]
+    pub key: Option<String>,
+    #[serde(default)]
     pub c: String,
     #[serde(default)]
     pub k: String,
@@ -85,9 +87,11 @@ pub struct Entity {
 }
 
 impl Entity {
-    /// Stable routing key: code, else block id, else entity id.
+    /// Catalogs can use an explicit key when more than one entry has the same code.
     pub fn key(&self) -> &str {
-        if !self.c.is_empty() {
+        if let Some(key) = self.key.as_deref() {
+            key
+        } else if !self.c.is_empty() {
             &self.c
         } else if let Some(b) = self.bid.as_deref().filter(|b| !b.is_empty()) {
             b

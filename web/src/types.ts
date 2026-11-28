@@ -1,5 +1,7 @@
 // Shapes exchanged with the Rust engine (see crates/icd-search/src/search.rs) and the manifest.
 
+import type { CatalogId } from './catalogs';
+
 export interface Manifest {
   schema: number;
   datasetId: string;
@@ -67,6 +69,7 @@ export interface SearchResponse {
 }
 
 export interface Suggestion {
+  catalog?: CatalogId;
   text: string;
   key: string;
   kind: 'code' | 'term';

@@ -1,5 +1,7 @@
 // IndexedDB wrapper: dataset shards, the serialised search index and a completion marker.
 
+import type { CatalogId, CatalogVersion } from '../catalogs';
+
 const NAME = 'icd-search';
 const VERSION = 1;
 
@@ -8,6 +10,14 @@ export interface MetaRecord {
   completedAt: string;
   manifest: unknown;
 }
+
+export interface StoredCatalog extends CatalogVersion {
+  icdRelease?: string;
+  sha256: string;
+  bytes: Uint8Array;
+}
+
+const catalogKey = (id: CatalogId) => `catalog:${id}`;
 
 function req<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((res, rej) => {
@@ -68,6 +78,31 @@ export class Db {
   async clearMeta(): Promise<void> {
     const tx = this.db.transaction('meta', 'readwrite');
     tx.objectStore('meta').delete('meta');
+    await done(tx);
+  }
+
+  async getCatalog(id: CatalogId): Promise<StoredCatalog | undefined> {
+    return req(this.db.transaction('meta').objectStore('meta').get(catalogKey(id)));
+  }
+
+  async getCatalogVersion(id: CatalogId): Promise<Omit<StoredCatalog, 'bytes'> | undefined> {
+    return req(this.db.transaction('meta').objectStore('meta').get(`${catalogKey(id)}:version`));
+  }
+
+  async putCatalog(data: StoredCatalog): Promise<void> {
+    const tx = this.db.transaction('meta', 'readwrite');
+    const table = tx.objectStore('meta');
+    table.put(data, catalogKey(data.id));
+    const { id, release, icdRelease, entries, sha256 } = data;
+    table.put({ id, release, icdRelease, entries, sha256 }, `${catalogKey(id)}:version`);
+    await done(tx);
+  }
+
+  async deleteCatalog(id: CatalogId): Promise<void> {
+    const tx = this.db.transaction('meta', 'readwrite');
+    const table = tx.objectStore('meta');
+    table.delete(catalogKey(id));
+    table.delete(`${catalogKey(id)}:version`);
     await done(tx);
   }
 

@@ -361,3 +361,24 @@ svg.graph { width: 100%; height: 62vh; min-height: 360px; border: 1px solid var(
   .pager .e, .pager .cap { font-size: 24px; }
   .pager .pn { min-width: 0; }
 }
+
+.catalog-main { width: min(100% - 2rem, 64rem); margin: 2rem auto 4rem; }
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: 1rem; margin-top: 1.35rem; }
+.catalog-card { margin: 0; min-width: 0; }
+.catalog-card h2 { margin: 0 0 .35rem; }
+.catalog-title { font-weight: 600; }
+.catalog-actions, .catalog-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .85rem; }
+.catalog-actions input { max-width: 100%; font: inherit; }
+.catalog-source { font-size: .9rem; margin-top: .8rem; }
+.catalog-filters { margin: 0 0 1rem; }
+.catalog-filters a { padding: .3rem .55rem; border-radius: .3rem; }
+.catalog-filters a[aria-current="page"] { font-weight: 700; background: var(--card); }
+.result-group + .result-group { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: .7rem; }
+.result-group h2 { font-size: 1.1rem; }
+.suggest-source { margin-left: auto; font-size: .82rem; }
+.catalog-entry { max-width: 54rem; }
+.catalog-entry .catalog-fields dt { font-weight: 600; margin-top: .8rem; }
+.catalog-entry .catalog-fields dd { margin: .25rem 0 0; }
+.catalog-children { margin: 1rem 0; }
+.catalog-uri { overflow-wrap: anywhere; }
+.catalog-attribution { margin-top: 1.5rem; }

@@ -2,6 +2,7 @@ import { h } from './h';
 import { href, navigate } from '../router';
 import { client } from '../client';
 import { SearchBox } from './searchbox';
+import type { SearchSource } from '../catalogs';
 import type { Manifest } from '../types';
 
 export function wordmark(big = false): HTMLElement {
@@ -39,8 +40,8 @@ export function footer(manifest?: Manifest): HTMLElement {
 }
 
 /** Compact top bar used on every page except the home page. */
-export function topBar(query = ''): HTMLElement {
-  const box = SearchBox({ value: query });
+export function topBar(query = '', source: SearchSource = 'all'): HTMLElement {
+  const box = SearchBox({ value: query, source });
   return h(
     'header',
     { class: 'top' },
@@ -57,6 +58,7 @@ export function topBar(query = ''): HTMLElement {
           if (k) navigate(href.code(k));
         },
       }, 'Random'),
+      h('a', { href: href.catalogs() }, 'Catalogs'),
       h('a', { href: href.about() }, 'About'),
     ),
   );

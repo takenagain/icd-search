@@ -18,6 +18,9 @@ test('desktop screenshots', async ({ page }) => {
   await page.screenshot({ path: `${dir}/setup.png` });
   await page.getByRole('combobox', { name: 'Search ICD-11' }).waitFor({ timeout: 60_000 });
   await page.screenshot({ path: `${dir}/home.png` });
+  await page.getByRole('button', { name: 'Browse ICD-11 (collapse sidebar)' }).click();
+  await page.screenshot({ path: `${dir}/home-sidebar-collapsed.png` });
+  await page.getByRole('button', { name: 'Expand ICD-11 sidebar' }).click();
   await page.getByRole('combobox').fill('bell pal');
   await page.getByRole('option').first().waitFor();
   await page.screenshot({ path: `${dir}/typeahead.png` });

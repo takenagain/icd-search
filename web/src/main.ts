@@ -21,7 +21,6 @@ let seq = 0;
 let ready = false;
 let update: { available: boolean } | null = null;
 let browse: ReturnType<typeof browseSidebar> | null = null;
-let browseScrollTop = 0;
 
 function mount(el: HTMLElement, title: string, focusHeading = true, onCleanup?: () => void) {
   cleanup?.();
@@ -68,17 +67,16 @@ async function render() {
         };
     }
     if (mine !== seq) return out.cleanup?.();
-    if (browse?.el.isConnected) browseScrollTop = browse.scroll.scrollTop;
+    browse?.rememberScroll();
     if (route.name === 'home' || route.name === 'search' || route.name === 'code') {
       browse ??= browseSidebar();
       browse.select(route.name === 'code' ? route.key : undefined);
       const main = out.el.querySelector('main')!;
-      const layout = h('div', { class: 'browse-layout' });
-      main.replaceWith(layout);
-      layout.append(browse.el, main);
+      out.el.classList.add('browse-layout');
+      main.before(browse.el);
     }
     mount(out.el, out.title, route.name !== 'home', out.cleanup);
-    if (browse?.el.isConnected) browse.scroll.scrollTop = browseScrollTop;
+    browse?.restoreScroll();
   } catch (e) {
     if (mine !== seq) return;
     mount(page('code-page', topBar(), h('main', { id: 'main', class: 'code-main' }, h('h1', { tabindex: '-1' }, 'Something went wrong'), h('p', { role: 'alert' }, e instanceof Error ? e.message : String(e))), footer(state.manifest)), 'Error - Icdex');
@@ -95,8 +93,8 @@ function showBanner() {
 
 function runSetup(title: string, intro: string, onDone: () => void) {
   ready = false;
+  browse?.dispose();
   browse = null;
-  browseScrollTop = 0;
   const t0 = performance.now();
   mount(
     setupView({

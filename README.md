@@ -12,7 +12,8 @@ the search index on your device. Once the app is open, search and browsing work 
 * **Search** by code or text, with typeahead, typo tolerance, highlighted matches and ten results per page. A Rust
   search engine runs in a Web Worker using WebAssembly. It ranks exact code matches first and uses BM25F for text.
 * **Browse chapters** in the folder sidebar. Expand chapters and blocks, filter by title or code, or toggle **Folders only**
-  to hide individual entries. The sidebar collapses on phones.
+  to hide individual entries. On desktop, drag the sidebar's edge or use the arrow keys on its resize handle.
+  Collapse the sidebar to free the full page width, or use **Browse ICD-11** to open the panel on a phone.
 * **Open a code** to see the original WHO text, related codes, hover and keyboard previews, and an anatomy diagram where
   available. Each code links to the WHO browser.
 * **Explore the graph** by selecting a node to re-centre it or expanding related codes in place. Search, code and graph
@@ -40,9 +41,10 @@ catalog entries.
 
 ![Reference Catalogs page showing downloadable datasets and the ICD-O-4 import](docs/screenshots/catalogs.png)
 
-See the [ICD-11 search](docs/screenshots/results.png), [catalog cross-reference](docs/screenshots/catalog-cross-reference.png),
-[graph](docs/screenshots/graph.png), [anatomy](docs/screenshots/code-anatomy.png) and
-[mobile dark mode](docs/screenshots/mobile-results-dark.png) screenshots, or browse the [full gallery](docs/screenshots).
+See the [home page with the sidebar collapsed](docs/screenshots/home-sidebar-collapsed.png), [ICD-11 search](docs/screenshots/results.png),
+[catalog cross-reference](docs/screenshots/catalog-cross-reference.png), [graph](docs/screenshots/graph.png),
+[anatomy](docs/screenshots/code-anatomy.png) and [mobile dark mode](docs/screenshots/mobile-results-dark.png) screenshots,
+or browse the [full gallery](docs/screenshots).
 
 ## Build and test
 

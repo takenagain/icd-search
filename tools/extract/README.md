@@ -55,3 +55,31 @@ The extractor also asserts that the API's `browserUrl` equals
 `https://icd.who.int/browse/<release>/mms/<lang>#<id>`, so the app derives WHO links
 instead of storing them, and that the API's `@id` equals `http://id.who.int/icd/release/11/<release>/mms/<id>`,
 the URI the app derives from the manifest's `uriBase` and the record `id`.
+
+## Reference catalogs
+
+Generate the downloadable catalog snapshots with the local WHO ICD-API container
+running. Use the English ICHI archive from the WHO
+[maintenance downloads](https://icd.who.int/dev11/downloads/). From
+[eEML](https://list.essentialmeds.org/), export the unfiltered list as Excel and
+Word. Include the indication, ICD-11, ATC, list type, INN and formulation fields
+in the Word export.
+
+```sh
+node tools/extract/extract.mjs --linearization icf --out .cache/icf-2026-01
+uv run --no-project --with openpyxl==3.1.5 python tools/extract/catalogs.py \
+  --icf .cache/icf-2026-01 --ichi /path/to/SimpleTabulation-ICHI-en.zip \
+  --eml-xlsx /path/to/eml.xlsx --eml-docx /path/to/eml.docx
+make build
+```
+
+The generator verifies the common WHO Foundation URI for ICF links into the
+pinned ICD-11 release. ICHI links come from shared extension codes whose WHO
+entity identifiers also agree. The medicines catalog uses the Excel export's
+current entries and the Word export's published indication codes. A link requires
+agreement on medicine, section and indication as well as an exact ICD-11 code in
+the pinned release. Regenerate when the ICD-11 release changes.
+
+These sources produce `data/catalogs`, which builds into static checksummed
+downloads. ICD-O-4 workbooks stay outside the repository and build. Test the
+browser import with the ZIP or the main workbook from the [IARC download page](https://tumourclassification.iarc.who.int/icd-o-4/).

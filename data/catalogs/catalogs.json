@@ -1,0 +1,23 @@
+[
+  {
+    "id": "icf",
+    "release": "2026-01",
+    "icdRelease": "2026-01",
+    "entries": 1665,
+    "sha256": "73ff058ae752f3a670d6f790be64342a22e5fe5f7123d060915695b1f018f7d9"
+  },
+  {
+    "id": "medicines",
+    "release": "2025",
+    "icdRelease": "2026-01",
+    "entries": 650,
+    "sha256": "54c07a6e1d62624d96a9862ab78b9e492c76754e17628c95be025136c3a1e890"
+  },
+  {
+    "id": "ichi",
+    "release": "2026-11-25",
+    "icdRelease": "2026-01",
+    "entries": 23672,
+    "sha256": "3d4fec4011f37743f1433aea7db289a9d9a8ec9e823ff5ebc9dfd2bb924a54e1"
+  }
+]

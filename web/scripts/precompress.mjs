@@ -6,6 +6,14 @@ import { resolve, dirname, join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dist = resolve(dirname(fileURLToPath(import.meta.url)), '../../dist');
+// The workbook parser is bundled into the worker. Include its runtime dependency notices.
+const parserPackages = ['read-excel-file', 'fflate', 'saxen'];
+const notices = parserPackages.map((name) => {
+  const path = resolve(dist, '../web/node_modules', name, 'LICENSE');
+  return `${name}\n${readFileSync(path, 'utf8').trim()}\n`;
+});
+writeFileSync(join(dist, 'third-party-licenses.txt'), notices.join('\n'));
+
 const EXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.wasm', '.ndjson', '.txt', '.webmanifest', '.xml']);
 let n = 0;
 const walk = (d) => {

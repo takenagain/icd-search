@@ -17,18 +17,21 @@ rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 
 const sha = (b) => createHash('sha256').update(b).digest('hex');
-const shards = [];
-for (const s of meta.shards) {
-  const body = readFileSync(join(srcDir, s.name));
-  if (sha(body) !== s.sha256) throw new Error(`${s.name}: sha256 differs from dataset.json; re-run the extractor`);
-  const file = s.name.replace(/\.ndjson$/, `.${s.sha256.slice(0, 10)}.ndjson`);
+function publish(file, body) {
   const br = brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: quality, [constants.BROTLI_PARAM_SIZE_HINT]: body.length } });
   const gz = gzipSync(body, { level: 9 });
   writeFileSync(join(outDir, file), body);
   writeFileSync(join(outDir, `${file}.br`), br);
   writeFileSync(join(outDir, `${file}.gz`), gz);
-  shards.push({ file, sha256: s.sha256, bytes: body.length, lines: s.lines, br: br.length, gz: gz.length });
+  return { file, bytes: body.length, br: br.length, gz: gz.length };
 }
+
+const shards = meta.shards.map((shard) => {
+  const body = readFileSync(join(srcDir, shard.name));
+  if (sha(body) !== shard.sha256) throw new Error(`${shard.name}: sha256 differs from dataset.json; re-run the extractor`);
+  const file = shard.name.replace(/\.ndjson$/, `.${shard.sha256.slice(0, 10)}.ndjson`);
+  return { ...publish(file, body), sha256: shard.sha256, lines: shard.lines };
+});
 
 const datasetId = sha(shards.map((s) => s.sha256).join('\n'));
 const sum = (k) => shards.reduce((a, s) => a + s[k], 0);
@@ -55,3 +58,17 @@ const manifest = {
 };
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(`data: ${shards.length} shards, ${manifest.totals.bytes} bytes raw, ${manifest.totals.br} br, ${manifest.totals.gz} gz, dataset ${datasetId.slice(0, 12)}`);
+
+
+const catalogDir = resolve(root, 'data/catalogs');
+const catalogIndex = JSON.parse(readFileSync(join(catalogDir, 'catalogs.json'), 'utf8'));
+const catalogPacks = catalogIndex.map((catalog) => {
+  if (!['icf', 'medicines', 'ichi'].includes(catalog.id)) throw new Error('Unsupported downloadable catalog');
+  if (catalog.icdRelease !== manifest.release) throw new Error(`${catalog.id}: regenerate links for ICD-11 ${manifest.release}`);
+  const body = readFileSync(join(catalogDir, `${catalog.id}.ndjson`));
+  if (sha(body) !== catalog.sha256) throw new Error(`${catalog.id}: checksum differs from catalogs.json`);
+  const file = `${catalog.id}.${catalog.sha256.slice(0, 10)}.ndjson`;
+  return { ...catalog, ...publish(file, body) };
+});
+writeFileSync(join(outDir, 'catalogs.json'), JSON.stringify({ schema: 1, catalogs: catalogPacks }, null, 2) + '\n');
+console.log(`catalogs: ${catalogPacks.map((catalog) => `${catalog.id} ${catalog.br} br`).join(', ')}`);

@@ -69,12 +69,25 @@ itself. Shipping it prebuilt would roughly double the first download to save abo
 **builds the index during setup and stores it in IndexedDB**; later visits load the stored index (≈ 33 ms). The index is
 tied to the dataset id, so a new release rebuilds it.
 
+## Reference catalogs
+
+Open **Catalogs** to download ICF, the WHO Essential Medicines List or ICHI.
+Search includes installed catalogs, and a source filter focuses on one catalog.
+Related entries link to ICD-11 when WHO publishes a common identifier or
+indication code. ICHI is a dated WHO maintenance snapshot.
+
+For ICD-O-4, download the official IARC ZIP and open it in the browser's import
+control. The workbook stays on the device. The catalog includes its morphology
+and topography worksheets. The source workbook provides ICD-O-4 identifiers.
+
 ## Licences
 
 | | |
 |---|---|
 | Site source code | **MIT**, © 2026 takenagain ([`LICENSE`](LICENSE)) |
-| ICD-11 data (`data/` and everything built from it) | © WHO, shown unmodified under **CC BY-ND 3.0 IGO**. **Not covered by the MIT licence** |
+| ICD-11, ICF and ICHI data | © WHO, under **CC BY-ND 3.0 IGO** and the WHO classifications terms |
+| Essential Medicines data | © WHO, under **CC BY 3.0 IGO** and the [eEML terms](https://list.essentialmeds.org/licencing) |
+| User-imported ICD-O-4 | © IARC, under the [IARC terms](https://publications.iarc.who.int/Terms-Of-Use) |
 | Anatomy diagrams | **CC0 1.0** |
 
 [docs/LICENSING.md](docs/LICENSING.md) explains how the site complies with WHO's terms and what to watch (name,

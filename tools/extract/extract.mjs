@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ICD-11 MMS extractor: walks the whole linearization from a WHO ICD-API
+// WHO-FIC extractor: walks an ICD-11 MMS or ICF linearization from a WHO ICD-API
 // (the local container or any compatible endpoint) and writes a compact,
 // versioned dataset. See tools/extract/README.md.
 //
@@ -17,7 +17,8 @@ const { values: opt } = parseArgs({
     api: { type: 'string', default: 'http://127.0.0.1:8111' },
     release: { type: 'string', default: '2026-01' },
     lang: { type: 'string', default: 'en' },
-    out: { type: 'string', default: 'data/icd11-mms-2026-01' },
+    linearization: { type: 'string', default: 'mms' },
+    out: { type: 'string' },
     cache: { type: 'string', default: '.cache/who-api' },
     concurrency: { type: 'string', default: '8' },
     'max-rps': { type: 'string', default: '60' },
@@ -28,7 +29,7 @@ const { values: opt } = parseArgs({
 });
 
 if (opt.help) {
-  console.log(`usage: node tools/extract/extract.mjs [--api URL] [--release 2026-01] [--out DIR]
+  console.log(`usage: node tools/extract/extract.mjs [--api URL] [--release 2026-01] [--linearization mms|icf] [--out DIR]
   [--cache DIR] [--concurrency 8] [--max-rps 60] [--shard-bytes 2500000] [--offline]
 --offline  never touch the network; fail if a response is not in the cache.`);
   process.exit(0);
@@ -36,10 +37,13 @@ if (opt.help) {
 
 const API = opt.api.replace(/\/$/, '');
 const RELEASE = opt.release;
-const MMS = `/icd/release/11/${RELEASE}/mms`;
-const CANON = `http://id.who.int${MMS}`;
-const CACHE_DIR = resolve(opt.cache, `${RELEASE}_${opt.lang}`);
-const OUT_DIR = resolve(opt.out);
+const LINEARIZATION = opt.linearization;
+if (LINEARIZATION !== 'mms' && LINEARIZATION !== 'icf') throw new Error('linearization must be mms or icf');
+const BASE = `/icd/release/11/${RELEASE}/${LINEARIZATION}`;
+const CANON = `http://id.who.int${BASE}`;
+const cacheKey = `${RELEASE}_${opt.lang}`;
+const CACHE_DIR = resolve(opt.cache, LINEARIZATION === 'mms' ? cacheKey : `${LINEARIZATION}_${cacheKey}`);
+const OUT_DIR = resolve(opt.out ?? `data/${LINEARIZATION === 'mms' ? 'icd11-mms' : 'icf'}-${RELEASE}`);
 const CONCURRENCY = Number(opt.concurrency);
 const MIN_GAP_MS = 1000 / Number(opt['max-rps']);
 const SHARD_BYTES = Number(opt['shard-bytes']);
@@ -71,7 +75,7 @@ async function getEntity(id) {
     return JSON.parse(readFileSync(file, 'utf8'));
   }
   if (opt.offline) throw new Error(`offline: ${id || 'root'} not in cache`);
-  const url = `${API}${MMS}${id === '' ? '' : '/' + id}`;
+  const url = `${API}${BASE}${id === '' ? '' : '/' + id}`;
   let lastErr;
   for (let attempt = 0; attempt < 6; attempt++) {
     await throttle();
@@ -109,8 +113,8 @@ async function getEntity(id) {
 
 const idOf = (uri) => {
   if (typeof uri !== 'string') return null;
-  const i = uri.indexOf(`${MMS}/`);
-  if (i >= 0) return uri.slice(i + MMS.length + 1);
+  const i = uri.indexOf(`${BASE}/`);
+  if (i >= 0) return uri.slice(i + BASE.length + 1);
   return null;
 };
 const foundationIdOf = (uri) => (typeof uri === 'string' ? uri.replace(/^.*\/icd\/entity\//, '') : null);
@@ -207,12 +211,13 @@ function build(entities, root) {
     const rec = { id, c: e.code ?? '', k: e.classKind, t: text(e.title) };
     if (!rec.t) throw new Error(`${id}: no title`);
     // The API echoes the browser link; we derive it, so insist they agree.
-    const wantUrl = `https://icd.who.int/browse/${RELEASE}/mms/${opt.lang}#${id}`;
+    const wantUrl = `https://icd.who.int/browse/${RELEASE}/${LINEARIZATION}/${opt.lang}#${id}`;
     if (e.browserUrl !== wantUrl) throw new Error(`${id}: browserUrl ${e.browserUrl} != ${wantUrl}`);
     // Same for the entity URI: the manifest's uriBase + '/' + id must be exactly WHO's @id, so the site can
     // derive it instead of storing it per record (a stored uri field adds about 5.5% to the brotli download).
-    const wantUri = `http://id.who.int/icd/release/11/${RELEASE}/mms/${id}`;
+    const wantUri = `${CANON}/${id}`;
     if (e['@id'] !== wantUri) throw new Error(`${id}: @id ${e['@id']} != ${wantUri}`);
+    if (LINEARIZATION === 'icf' && typeof e.source === 'string') rec.foundation = e.source;
     const d = text(e.definition);
     if (d) rec.d = d;
     const ld = text(e.longDefinition);
@@ -356,11 +361,11 @@ const written = writeDataset(built, root);
 
 const meta = {
   schema: SCHEMA_VERSION,
-  linearization: 'mms',
+  linearization: LINEARIZATION,
   releaseId: root.releaseId,
   releaseDate: root.releaseDate,
   language: opt.lang,
-  source: 'WHO ICD-API (ICD-11 MMS), http://id.who.int/icd/release/11/' + RELEASE + '/mms',
+  source: `WHO ICD-API (${LINEARIZATION === 'mms' ? 'ICD-11 MMS' : 'ICF'}), ${CANON}`,
   entities: written.count,
   orphans: written.orphans,
   unresolvedLinks: built.unresolved,

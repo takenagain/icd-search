@@ -2,16 +2,28 @@
 /// <reference lib="webworker" />
 import init, { IcdEngine } from '../wasm/icd_search.js';
 import wasmUrl from '../wasm/icd_search_bg.wasm?url';
-import type { Manifest, Status, StepEvent, StepId, StorageInfo } from '../types';
+import type { Manifest, Status, StepEvent, StepId, StorageInfo, Suggestion } from '../types';
 import { Db, type MetaRecord } from './db';
+import { isCatalogId, type CatalogId, type DownloadCatalog, type DownloadCatalogId, type SearchSource } from '../catalogs';
+import { CatalogIndexes } from './catalog-indexes';
+import { importOncology } from './import-oncology';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 const DATA = '/data/';
 const CONCURRENCY = 3;
 
 let engine: IcdEngine | null = null;
+let icdRelease: string | undefined;
 let db: Db | null = null;
 let wasmReady: Promise<unknown> | null = null;
+const catalogIndexes = new CatalogIndexes();
+let catalogQueue = Promise.resolve();
+
+function withCatalogs<T>(action: (store: Db) => Promise<T>): Promise<T> {
+  const task = catalogQueue.then(async () => action(await getDb()));
+  catalogQueue = task.then(() => {}, () => {});
+  return task;
+}
 
 const emit = (e: StepEvent) => ctx.postMessage({ event: 'step', payload: e });
 const ensureWasm = () => (wasmReady ??= init({ module_or_path: wasmUrl }));
@@ -136,6 +148,7 @@ async function loadEngine(manifest: Manifest, mem: Map<string, Uint8Array>, stor
     note = `Index built in ${ms} ms and saved for next time`;
   }
   engine = eng;
+  icdRelease = manifest.release;
   emit({ step: 'index', status: 'done', done: n + 2, total: n + 2, note: note! });
   return note!;
 }
@@ -280,11 +293,55 @@ async function checkUpdate(): Promise<{ available: boolean; manifest?: Manifest;
 }
 
 async function clear(): Promise<void> {
+  await catalogQueue;
+  catalogIndexes.clear();
   engine?.free();
   engine = null;
+  icdRelease = undefined;
   db?.close();
   db = null;
   await Db.destroy();
+}
+
+async function installCatalog(store: Db, id: DownloadCatalogId) {
+  const response = await fetch(`${DATA}catalogs.json`, { cache: 'no-cache' });
+  if (!response.ok) throw new Error(`Could not open the catalogs manifest (HTTP ${response.status}).`);
+  const manifest = (await response.json()) as { schema: number; catalogs: DownloadCatalog[] };
+  if (manifest.schema !== 1 || !Array.isArray(manifest.catalogs)) throw new Error('Unsupported catalogs manifest.');
+  const catalog = manifest.catalogs.find((entry) => entry.id === id);
+  if (!catalog || !/^(icf|medicines|ichi)$/.test(id) ||
+      typeof catalog.release !== 'string' || typeof catalog.icdRelease !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(catalog.sha256) ||
+      catalog.file !== `${id}.${catalog.sha256.slice(0, 10)}.ndjson` ||
+      !Number.isSafeInteger(catalog.bytes) || catalog.bytes < 1 || catalog.bytes > 16 * 1024 * 1024 ||
+      !Number.isSafeInteger(catalog.entries) || catalog.entries < 1 || catalog.entries > 50_000) {
+    throw new Error('Invalid catalog download.');
+  }
+  const saved = await store.getCatalogVersion(id);
+  if (saved?.sha256 === catalog.sha256 && saved.release === catalog.release && saved.icdRelease === catalog.icdRelease) return;
+  const bytes = await download(catalog.file, catalog.bytes, () => {});
+  if ((await sha256(bytes)) !== catalog.sha256) throw new Error('Catalog checksum failed. Try downloading again.');
+  await ensureWasm();
+  await catalogIndexes.put(store, { id, release: catalog.release, icdRelease: catalog.icdRelease, entries: catalog.entries, sha256: catalog.sha256, bytes });
+}
+
+async function importCatalog(store: Db, file: File) {
+  const { bytes, entries } = await importOncology(file);
+  await ensureWasm();
+  await catalogIndexes.put(store, { id: 'icdo', release: '4th edition', entries, sha256: await sha256(bytes), bytes });
+}
+
+async function suggest(query: string, limit: number, source: SearchSource = 'all'): Promise<Suggestion[]> {
+  const primary = JSON.parse(need().suggest(query, limit)) as Suggestion[];
+  if (source === 'icd') return primary;
+  return withCatalogs(async (store) => {
+    if (isCatalogId(source)) return catalogIndexes.suggest(store, [source], query, limit);
+    const installed = await catalogIndexes.versions(store);
+    if (!installed.length) return primary;
+    const other = await catalogIndexes.suggest(store, installed.map((item) => item.id), query, 2);
+    const extra = other.slice(0, Math.min(3, limit));
+    return [...primary.slice(0, limit - extra.length), ...extra];
+  });
 }
 
 const need = (): IcdEngine => {
@@ -301,7 +358,16 @@ const methods: Record<string, (...a: any[]) => unknown> = {
   clear,
   storageInfo,
   search: (q: string, page: number, per: number) => JSON.parse(need().search(q, page, per)),
-  suggest: (q: string, limit: number) => JSON.parse(need().suggest(q, limit)),
+  suggest,
+  catalogVersions: () => withCatalogs((store) => catalogIndexes.versions(store)),
+  installCatalog: (id: DownloadCatalogId) => withCatalogs((store) => installCatalog(store, id)),
+  importCatalog: (file: File) => withCatalogs((store) => importCatalog(store, file)),
+  removeCatalog: (id: CatalogId) => withCatalogs((store) => catalogIndexes.remove(store, id)),
+  catalogSearch: (id: CatalogId, query: string, page: number, limit: number) =>
+    withCatalogs((store) => catalogIndexes.search(store, id, query, page, limit)),
+  catalogDetail: (id: CatalogId, key: string) =>
+    withCatalogs((store) => catalogIndexes.detail(store, id, key, need(), icdRelease)),
+  relatedCatalogs: (code: string) => withCatalogs((store) => catalogIndexes.related(store, code, icdRelease)),
   detail: (key: string) => parse(need().detail(key)),
   brief: (key: string) => parse(need().brief(key)),
   browseChildren: (parent?: string) => JSON.parse(need().browse_children(parent)),

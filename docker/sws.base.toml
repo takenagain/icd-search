@@ -49,6 +49,10 @@ Permissions-Policy = "camera=(), microphone=(), geolocation=()"
 source = "/data/manifest.json"
 headers = { Cache-Control = "public, max-age=60, must-revalidate" }
 
+[[advanced.headers]]
+source = "/data/catalogs.json"
+headers = { Cache-Control = "public, max-age=60, must-revalidate" }
+
 # ---- History-API routing -------------------------------------------------------
 # The app uses clean URLs. These are its routes (web/src/router.ts); each is answered with index.html and
 # status 200, and the client router takes over. Codes contain dots (/code/8B88.0), so match by prefix, not extension.
@@ -66,4 +70,11 @@ destination = "/index.html"
 
 [[advanced.rewrites]]
 source = "/graph/**"
+destination = "/index.html"
+[[advanced.rewrites]]
+source = "/catalogs"
+destination = "/index.html"
+
+[[advanced.rewrites]]
+source = "/catalog/**"
 destination = "/index.html"

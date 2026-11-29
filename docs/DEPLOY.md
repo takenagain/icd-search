@@ -34,12 +34,12 @@ Local run: `docker run --rm -p 8080:8080 --read-only --cap-drop ALL --security-o
 
 ## Routing
 
-Pages are real paths: `/`, `/search?q=…&p=2`, `/code/8B88.0`, `/graph/BA00`, `/about`. The server answers these with
+Pages are real paths: `/`, `/search?q=…&p=2`, `/code/8B88.0`, `/graph/BA00`, `/catalogs`, `/catalog/icf/1550548595`, `/about`. The server answers these with
 `index.html` and status 200 and the client router takes over (`docker/sws.base.toml`, `[[advanced.rewrites]]`):
 
 | Request | Response |
 |---|---|
-| `/`, `/search`, `/about`, `/code/**`, `/graph/**` | `index.html`, 200 |
+| `/`, `/search`, `/about`, `/code/**`, `/graph/**`, `/catalogs`, `/catalog/**` | `index.html`, 200 |
 | files that exist (`/assets/*`, `/data/*`, `/favicon.svg`) | the file |
 | anything else | **404** with `index.html` as body (the app shows its own "Page not found") |
 
@@ -66,7 +66,7 @@ Caching:
 |---|---|---|
 | `/assets/*` (hashed JS, CSS, WASM, SVG) | `public, max-age=31536000, immutable` | file name carries the content hash |
 | `/data/shard-NNN.<sha10>.ndjson` | `public, max-age=31536000, immutable` | content-hashed dataset shards |
-| `/data/manifest.json` | `public, max-age=60, must-revalidate` | how clients notice a new release |
+| `/data/manifest.json`, `/data/catalogs.json` | `public, max-age=60, must-revalidate` | how clients notice a new release |
 | `/`, `index.html`, routes, `/favicon.svg`, 404s | `no-cache` | always revalidate; entry point to the hashed files |
 
 The immutable rules are generated per exact file by `web/scripts/sws-config.mjs`, so a 404 for a hashed file that is

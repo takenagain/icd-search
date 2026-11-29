@@ -18,7 +18,7 @@ export function homeView(): HTMLElement {
   const m = state.manifest;
   return page(
     'home',
-    h('header', { class: 'home-nav' }, h('nav', { 'aria-label': 'Site' }, random, h('a', { href: href.about() }, 'About'))),
+    h('header', { class: 'home-nav' }, h('nav', { 'aria-label': 'Site' }, random, h('a', { href: href.catalogs() }, 'Catalogs'), h('a', { href: href.about() }, 'About'))),
     h(
       'main',
       { id: 'main', class: 'home-main' },

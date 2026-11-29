@@ -244,7 +244,7 @@ impl Engine {
 
     fn code_like(q: &str) -> Option<String> {
         let t = q.trim();
-        if t.is_empty() || t.chars().any(|c| !(c.is_ascii_alphanumeric() || c == '.')) {
+        if t.is_empty() || t.chars().any(|c| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '/' | '-'))) {
             return None;
         }
         let n = code_norm(t);

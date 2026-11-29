@@ -1,21 +1,48 @@
-# icd-search ("Icdex")
+# Icdex
 
-Static, client-side search for the WHO ICD-11 MMS classification, for https://icd.francoisvw.com.
-The server only serves files. On the first visit the browser downloads the dataset once, verifies it, stores it in
-IndexedDB and builds a search index; after that everything runs locally, offline-capable, with no third-party requests.
+Icdex lets you search WHO ICD-11 MMS and related reference catalogs in your browser. The server serves static files.
+On the first visit, your browser downloads the ICD-11 dataset, verifies its checksums, stores it in IndexedDB and builds
+the search index on your device. Once the app is open, search and browsing work offline with the data you've downloaded.
+[Open Icdex](https://icd.francoisvw.com)
 
-![Search results](docs/screenshots/results.png)
+![ICD-11 chapter browser expanded to Asthma alongside the code details](docs/screenshots/chapter-browser.png)
 
-* **Search** in Rust compiled to WebAssembly, inside a Web Worker: BM25F ranking over titles, index terms, inclusions and
-  definitions; exact and partial code match first (`8B88`, `8b88.0`); prefixes, typo tolerance, highlighted snippets, typeahead.
-* **Code pages** with WHO's text verbatim, related codes (parent, children, siblings, exclusions, coded elsewhere, see also),
-  hover/focus preview cards, a breadcrumb, a link to the WHO browser and an anatomy diagram for anatomical references.
-* **Graph view** (`/graph/<code>`): force layout around a code, click to re-centre, expand on demand.
-* **Deep links** that work on a static host: `/code/8B88.0`, `/search?q=heart&p=2`, `/graph/BA00`.
-* Mobile friendly, keyboard accessible, light and dark, strict CSP, storage-quota check, About page with data version and
-  "clear local data".
+## ICD-11 search and browsing
 
-More screenshots: [`docs/screenshots/`](docs/screenshots).
+* **Search** by code or text, with typeahead, typo tolerance, highlighted matches and ten results per page. A Rust
+  search engine runs in a Web Worker using WebAssembly. It ranks exact code matches first and uses BM25F for text.
+* **Browse chapters** in the folder sidebar. Expand chapters and blocks, filter by title or code, or toggle **Folders only**
+  to hide individual entries. The sidebar collapses on phones.
+* **Open a code** to see the original WHO text, related codes, hover and keyboard previews, and an anatomy diagram where
+  available. Each code links to the WHO browser.
+* **Explore the graph** by selecting a node to re-centre it or expanding related codes in place. Search, code and graph
+  pages have shareable URLs.
+* **Manage local data** from About, which shows the dataset version and lets you clear stored data.
+
+## Reference catalogs
+
+Open **Catalogs** and download the datasets you want. Search across ICD-11 and your installed catalogs or filter results
+by source.
+
+| Catalog | What you can search |
+|---|---|
+| **ICF** | Body functions, activities, participation and environmental factors |
+| **WHO Essential Medicines List** | Generic medicines, formulations and WHO-listed indications |
+| **ICHI** | Diagnostic, surgical, rehabilitation and public health interventions from a dated WHO maintenance snapshot |
+| **ICD-O-4** | Tumour morphology and topography codes and terms |
+
+For **ICD-O-4**, follow **Download from IARC** in Catalogs, then select the downloaded ZIP or XLSX with **Import ICD-O-4
+file**. IARC serves the file. Icdex reads and stores it on your device.
+
+ICF and ICHI entries link to ICD-11 where they share a published WHO Foundation identifier. Medicine entries link to
+ICD-11 codes listed as indications by WHO. Where these links exist, ICD-11 code pages also link back to the installed
+catalog entries.
+
+![Reference Catalogs page showing downloadable datasets and the ICD-O-4 import](docs/screenshots/catalogs.png)
+
+See the [ICD-11 search](docs/screenshots/results.png), [catalog cross-reference](docs/screenshots/catalog-cross-reference.png),
+[graph](docs/screenshots/graph.png), [anatomy](docs/screenshots/code-anatomy.png) and
+[mobile dark mode](docs/screenshots/mobile-results-dark.png) screenshots, or browse the [full gallery](docs/screenshots).
 
 ## Build and test
 
@@ -47,7 +74,7 @@ the same commands, then the e2e suite against the built site and again against t
 | `docker/` | runtime image and server config ([docs/DEPLOY.md](docs/DEPLOY.md)) |
 | `scripts/bench-index.mjs` | measurement behind the index decision below |
 
-## Numbers (release 2026-01)
+## Original ICD-11 performance baseline (release 2026-01)
 
 | | |
 |---|---|
@@ -68,17 +95,6 @@ Measured (`scripts/bench-index.mjs`, Node + the same WASM, Apple Silicon): build
 itself. Shipping it prebuilt would roughly double the first download to save about half a second of CPU, so the browser
 **builds the index during setup and stores it in IndexedDB**; later visits load the stored index (≈ 33 ms). The index is
 tied to the dataset id, so a new release rebuilds it.
-
-## Reference catalogs
-
-Open **Catalogs** to download ICF, the WHO Essential Medicines List or ICHI.
-Search includes installed catalogs, and a source filter focuses on one catalog.
-Related entries link to ICD-11 when WHO publishes a common identifier or
-indication code. ICHI is a dated WHO maintenance snapshot.
-
-For ICD-O-4, download the official IARC ZIP and open it in the browser's import
-control. The workbook stays on the device. The catalog includes its morphology
-and topography worksheets. The source workbook provides ICD-O-4 identifiers.
 
 ## Licences
 

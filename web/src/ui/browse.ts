@@ -7,6 +7,11 @@ import { fmt } from './shell';
 /** One browser panel is kept across page navigations so the open folders stay in place. */
 export function browseSidebar() {
   const el = h('aside', { class: 'browse', 'aria-label': 'Browse ICD-11' });
+  const narrow = window.matchMedia('(max-width: 860px)');
+  const listeners = new AbortController();
+  let desktopOpen = true;
+  let mobileOpen = false;
+  let scrollTop = 0;
   const filter = h('input', {
     class: 'browse-filter', type: 'search', 'aria-label': 'Filter by title or code',
     placeholder: 'Filter by title or code', autocomplete: 'off', maxlength: '120',
@@ -18,21 +23,44 @@ export function browseSidebar() {
   const status = h('p', { class: 'browse-status', role: 'status' }, 'Loading chapters…');
   const toggle = h(
     'button',
-    { class: 'browse-toggle', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'browse-body' },
-    'Browse ICD-11', h('span', { class: 'browse-chevron', 'aria-hidden': 'true' }),
+    { class: 'browse-toggle', type: 'button', 'aria-controls': 'browse-body' },
+    h('span', { class: 'browse-toggle-label' }, 'Browse ICD-11'),
+    h('span', { class: 'browse-chevron', 'aria-hidden': 'true' }),
   );
+  const body = h('div', { id: 'browse-body', class: 'browse-body' },
+    h('div', { class: 'browse-controls' }, filter, h('label', { class: 'browse-folders' }, folders, 'Folders only')),
+    status,
+    scroll,
+  );
+  el.append(toggle, body, resizeHandle(el, listeners.signal));
+
+  function rememberScroll() {
+    if (el.isConnected && !body.hidden) scrollTop = scroll.scrollTop;
+  }
+
+  function restoreScroll() {
+    if (el.isConnected && !body.hidden) scroll.scrollTop = scrollTop;
+  }
+
+  function drawDisclosure() {
+    const open = narrow.matches ? mobileOpen : desktopOpen;
+    const label = narrow.matches ? 'Browse ICD-11' : open ? 'Browse ICD-11 (collapse sidebar)' : 'Expand ICD-11 sidebar';
+    if (!open) rememberScroll();
+    body.hidden = !open;
+    el.toggleAttribute('data-collapsed', !open);
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    if (open) restoreScroll();
+  }
+
   toggle.addEventListener('click', () => {
-    toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+    if (narrow.matches) mobileOpen = !mobileOpen;
+    else desktopOpen = !desktopOpen;
+    drawDisclosure();
   });
-  el.append(
-    h('h2', { class: 'browse-title' }, 'Browse ICD-11'),
-    toggle,
-    h('div', { id: 'browse-body', class: 'browse-body' },
-      h('div', { class: 'browse-controls' }, filter, h('label', { class: 'browse-folders' }, folders, 'Folders only')),
-      status,
-      scroll,
-    ),
-  );
+  narrow.addEventListener('change', drawDisclosure, { signal: listeners.signal });
+  drawDisclosure();
 
   let rootStatus = 'Loading chapters…';
   let currentPath: string | null = null;
@@ -92,6 +120,7 @@ export function browseSidebar() {
     tree.hidden = Boolean(query);
     matches.hidden = !query;
     matches.replaceChildren();
+    scrollTop = 0;
     scroll.scrollTop = 0;
     status.textContent = query ? 'Filtering…' : rootStatus;
     if (!query) return;
@@ -125,14 +154,74 @@ export function browseSidebar() {
 
   return {
     el,
-    scroll,
+    rememberScroll,
+    restoreScroll,
+    dispose: () => listeners.abort(),
     select(key?: string) {
       currentPath = key === undefined ? null : href.code(key);
-      if (key !== undefined) toggle.setAttribute('aria-expanded', 'false');
+      if (key !== undefined && narrow.matches) {
+        mobileOpen = false;
+        drawDisclosure();
+      }
       for (const link of el.querySelectorAll('a')) {
         if (link.getAttribute('href') === currentPath) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
       }
     },
   };
+}
+
+function resizeHandle(panel: HTMLElement, signal: AbortSignal) {
+  const minWidth = 220;
+  const maxWidth = () => Math.max(minWidth, Math.min(520, Math.floor(window.innerWidth * 0.45)));
+  const clamp = (width: number) => Math.max(minWidth, Math.min(maxWidth(), width));
+  let width = 288;
+  let drag: { id: number; x: number; width: number } | undefined;
+  const handle = h('div', {
+    class: 'browse-resize', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical',
+    'aria-label': 'Resize ICD-11 sidebar', 'aria-controls': 'browse-body', 'aria-valuemin': String(minWidth),
+  });
+
+  function drawWidth() {
+    const current = clamp(width);
+    panel.style.setProperty('--browse-width', `${current}px`);
+    handle.setAttribute('aria-valuemax', String(maxWidth()));
+    handle.setAttribute('aria-valuenow', String(current));
+    handle.setAttribute('aria-valuetext', `${current} pixels`);
+  }
+
+  function resize(next: number) {
+    width = clamp(next);
+    drawWidth();
+  }
+
+  handle.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || drag) return;
+    drag = { id: event.pointerId, x: event.clientX, width: clamp(width) };
+    handle.setPointerCapture(event.pointerId);
+    handle.setAttribute('data-dragging', '');
+    handle.focus({ preventScroll: true });
+    event.preventDefault();
+  });
+  handle.addEventListener('pointermove', (event) => {
+    if (drag?.id === event.pointerId) resize(drag.width + Math.round(event.clientX - drag.x));
+  });
+  handle.addEventListener('lostpointercapture', () => {
+    drag = undefined;
+    handle.removeAttribute('data-dragging');
+  });
+  handle.addEventListener('keydown', (event) => {
+    const current = clamp(width);
+    switch (event.key) {
+      case 'ArrowLeft': resize(current - 16); break;
+      case 'ArrowRight': resize(current + 16); break;
+      case 'Home': resize(minWidth); break;
+      case 'End': resize(maxWidth()); break;
+      default: return;
+    }
+    event.preventDefault();
+  });
+  window.addEventListener('resize', drawWidth, { signal });
+  drawWidth();
+  return handle;
 }

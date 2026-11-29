@@ -126,21 +126,37 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px;
 .toplinks a { color: var(--muted); }
 
 /* The classification browser shares one panel across home, results and code pages. */
-.browse-layout { display: grid; grid-template-columns: clamp(244px, 23vw, 320px) minmax(0, 1fr); gap: clamp(16px, 2.7vw, 40px); flex: 1; width: 100%; max-width: 1500px; padding: 20px clamp(16px, 2.4vw, 34px) 24px; margin: 0 auto; }
+.browse-layout { display: grid; grid-template: auto 1fr auto / auto minmax(0, 1fr); min-height: 100dvh; }
+.browse-layout > :is(header, main, footer) { grid-column: 2; min-width: 0; }
 .browse-layout > .home-main { padding-block: 32px 64px; }
 .browse-layout > .res-main { margin-left: 0; }
 .browse-layout > .code-main { container-type: inline-size; }
-.browse { align-self: start; position: sticky; top: 14px; min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 15px; }
-.browse-title, .browse-toggle { display: flex; align-items: center; gap: 9px; font: 680 16px/1.3 system-ui, sans-serif; margin: 0; padding: 15px 15px 0; }
-.browse-title::before, .browse-toggle::before { content: ''; width: 17px; height: 13px; flex: none; background: var(--accent); clip-path: polygon(0 0, 42% 0, 54% 21%, 100% 21%, 100% 100%, 0 100%); }
-.browse-toggle { display: none; }
+.browse { grid-area: 1 / 1 / -1 / 2; align-self: start; position: sticky; top: 0; width: var(--browse-width, 288px); height: 100dvh; display: flex; flex-direction: column; background: var(--card); border-inline-end: 1px solid var(--line); }
+.browse-toggle { display: flex; align-items: center; gap: 9px; flex: none; min-height: 48px; padding: 10px 15px; font: 680 16px/1.3 system-ui, sans-serif; background: transparent; color: var(--fg); border: 0; text-align: left; cursor: pointer; }
+.browse-toggle::before { content: ''; width: 17px; height: 13px; flex: none; background: var(--accent); clip-path: polygon(0 0, 42% 0, 54% 21%, 100% 21%, 100% 100%, 0 100%); }
+.browse-toggle:hover { background: var(--chip-alt-bg); }
+.browse-toggle > .browse-chevron { margin-left: auto; }
+.browse-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.browse-resize { position: absolute; inset: 0 -5px 0 auto; z-index: 1; width: 9px; display: grid; place-items: center; cursor: col-resize; touch-action: none; }
+.browse-resize::after { content: ''; width: 3px; height: 34px; border-radius: 3px; background: var(--btn-hover-line); }
+.browse-resize:is(:hover, :focus-visible, [data-dragging])::after { background: var(--accent); }
+.browse-resize:focus-visible { outline-offset: -2px; }
+.browse[data-collapsed] .browse-resize { display: none; }
+@media (width > 860px) {
+  .browse-toggle[aria-expanded='true'] > .browse-chevron { transform: rotate(135deg); }
+  .browse[data-collapsed] { position: relative; width: 0; height: 0; border: 0; }
+  .browse[data-collapsed] .browse-toggle { position: absolute; inset: 12px auto auto 12px; width: 40px; min-height: 38px; justify-content: center; padding: 0; z-index: 2; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  .browse[data-collapsed] .browse-toggle:hover { background: var(--chip-alt-bg); }
+  .browse[data-collapsed] .browse-toggle > span { display: none; }
+  .browse-layout:has(.browse[data-collapsed]) > header { padding-inline-start: 64px; }
+}
 .browse-controls { padding: 12px 14px 0; }
 .browse-filter { width: 100%; min-height: 37px; padding: 7px 10px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
 .browse-filter::placeholder { color: var(--muted); opacity: 1; }
 .browse-folders { display: flex; align-items: center; gap: 7px; min-height: 32px; width: fit-content; color: var(--muted); font-size: 13px; cursor: pointer; }
 .browse-folders input { margin: 0; accent-color: var(--accent); }
 .browse-status { padding: 4px 14px 6px; margin: 0; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line); }
-.browse-scroll { max-height: min(62dvh, 36rem); padding: 6px 7px 8px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.browse-scroll { flex: 1; min-height: 0; padding: 6px 7px 8px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .browse-list { margin: 0; padding: 0; list-style: none; }
 .browse-children { padding-left: 5px; margin-left: 11px; border-left: 1px solid var(--line); }
 .browse-row { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: start; }
@@ -158,19 +174,17 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px;
 .browse.folders-only .browse-leaf { display: none; }
 
 @media (max-width: 860px) {
-  .browse-layout { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 10px 14px 22px; }
-  .browse { position: static; align-self: stretch; }
-  .browse-title { display: none; }
-  .browse-toggle { display: flex; width: 100%; min-height: 44px; padding: 10px 14px; background: transparent; border: 0; color: var(--fg); cursor: pointer; text-align: left; border-radius: 14px; }
-  .browse-toggle .browse-chevron { margin-left: auto; }
-  .browse-toggle[aria-expanded='false'] + .browse-body { display: none; }
+  .browse-layout { display: flex; }
+  .browse { position: static; align-self: stretch; width: auto; height: auto; margin: 10px 14px 0; border: 1px solid var(--line); border-radius: 15px; }
+  .browse-toggle { min-height: 44px; padding: 10px 14px; border-radius: 14px; }
+  .browse-resize { display: none; }
   .browse-controls { padding-top: 4px; }
-  .browse-scroll { max-height: 48dvh; }
+  .browse-scroll { flex: auto; max-height: 48dvh; }
   .browse-row { grid-template-columns: 36px minmax(0, 1fr); }
   .browse-disclosure { width: 36px; min-height: 42px; }
   .browse-entry { min-height: 42px; padding-block: 10px; }
-  .browse-layout > .home-main { padding: 30px 0 46px; min-height: 19rem; }
-  .browse-layout > .res-main, .browse-layout > .code-main { padding-inline: 0; }
+  .browse-layout > .home-main { padding: 30px 14px 46px; min-height: 19rem; }
+  .browse-layout > .res-main, .browse-layout > .code-main { padding: 12px 14px 24px; }
 }
 
 /* chips */

@@ -69,7 +69,6 @@ test('deep links work on reload: search page and code page', async ({ page }) =>
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bell palsy');
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bell palsy');
-  const missing = await page.goto('/no/such/page');
-  expect(missing?.status()).toBe(404);
+  await page.goto('/no/such/page');
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 });

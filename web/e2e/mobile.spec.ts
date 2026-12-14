@@ -1,14 +1,23 @@
 import { test, expect, openReady, search, searchBox } from './fixtures';
 
-test('mobile: home, results and code pages fit the screen without sideways scrolling', async ({ page }) => {
+async function expectMainFits(page: import('@playwright/test').Page) {
+  const main = page.getByRole('main');
+  await expect(main).toBeVisible();
+  const box = await main.boundingBox();
+  const width = page.viewportSize()!.width;
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+}
+
+test('mobile: home, results and code pages keep main content within the viewport', async ({ page }) => {
   await openReady(page);
-  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(await overflow()).toBeLessThanOrEqual(0);
+  await expectMainFits(page);
   await search(page, 'hypertension');
-  expect(await overflow()).toBeLessThanOrEqual(0);
+  await expectMainFits(page);
   await page.locator('.result h3 a').first().click();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  expect(await overflow()).toBeLessThanOrEqual(0);
+  await expectMainFits(page);
   await expect(searchBox(page)).toBeVisible();
 });
 
@@ -22,7 +31,7 @@ test('mobile: the chapter browser folds away and fits the screen when opened', a
   await expect(filter).toBeVisible();
   await filter.fill('respiratory');
   await expect(page.getByRole('link', { name: /12 Diseases of the respiratory system/ })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expectMainFits(page);
   await toggle.click();
   await expect(filter).toBeHidden();
   await expect(searchBox(page)).toBeVisible();

@@ -46,23 +46,38 @@ See the [home page with the sidebar collapsed](docs/screenshots/home-sidebar-col
 [anatomy](docs/screenshots/code-anatomy.png) and [mobile dark mode](docs/screenshots/mobile-results-dark.png) screenshots,
 or browse the [full gallery](docs/screenshots).
 
-## Build and test
+## Build and browser acceptance
 
 Prerequisites: Rust stable with the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` at the version in `Cargo.lock`
 (`cargo install wasm-bindgen-cli --version <that version> --locked`), Node ≥ 22.
 
+Install web tooling once with `cd web && npm ci`; install the managed Chromium browser before the first leased UI run with
+`cd web && npx playwright install chromium`.
+
 ```sh
 make build        # everything, from the committed dataset in data/ → ./dist  (≈ 20 s)
-make test         # cargo test (ranking on the real dataset) + Playwright e2e against ./dist
-make serve        # http://127.0.0.1:4173 with the production headers
+make test-rust    # Rust unit and ranking checks (real dataset)
+make e2e-list      # list the required full-UI browser scenarios without launching a browser
+make local-ui-test # Playwright against the retained exact-image Kubernetes candidate
+make test          # Rust checks plus guarded local full-UI acceptance
+make serve         # optional source preview at http://127.0.0.1:4173; not acceptance
 make image        # runtime image, see docs/DEPLOY.md
 ```
 
-First run of the e2e suite: `cd web && npx playwright install chromium`. Playwright can also target any running server,
-for example the container: `E2E_BASE_URL=http://127.0.0.1:8080 npx playwright test`.
-`make build` runs, in order: WASM build, dataset shards + manifest (`web/scripts/build-data.mjs`), type check, Vite
-build, brotli/gzip precompression, server config (`web/scripts/sws-config.mjs`). CI (`.github/workflows/ci.yml`) runs
-the same commands, then the e2e suite against the built site and again against the container image.
+Local acceptance requires the externally managed `icdex-ui` lane at
+`https://icdex-ui.localhost:18443`, a trusted Chromium browser, and a current owner-only receipt tying
+the clean source commit/tree, built and deployed image digest, bundled catalogs and active per-run
+browser lease together. It never starts or tears down a server, container, namespace, volume, or
+cluster. The owner's retained manual URL is `https://icdex.localhost:18443`. See
+[local Kubernetes and full-UI acceptance](docs/local-kubernetes.md) for the exact receipt contract,
+coverage inventory, and current prerequisites.
+
+`make test-e2e` and `cd web && npm run test:e2e` use the same guarded local acceptance gate.
+`npm run test:e2e:hosted-diagnostic` is reserved for CI's UI diagnostics against the built site and
+container; these results are not local candidate acceptance. `make build` runs WASM, data and catalog
+generation, typecheck, Vite, compression, and static-web-server config steps. CI keeps its existing
+Rust, site-diagnostic, image-diagnostic, and publication dependencies; hosted diagnostics do not
+attest the retained local image or lease.
 
 ## Layout
 

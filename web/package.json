@@ -13,7 +13,9 @@
     "build:compress": "node scripts/precompress.mjs",
     "build": "npm run build:wasm && npm run build:data && npm run typecheck && npm run build:site && npm run build:compress && npm run build:config",
     "serve": "node scripts/serve.mjs",
-    "test:e2e": "playwright test",
+    "test:e2e": "node scripts/e2e.mjs",
+    "test:e2e:hosted-diagnostic": "E2E_MODE=hosted-diagnostic node scripts/e2e.mjs",
+    "test:e2e:list": "E2E_MODE=hosted-diagnostic node scripts/e2e.mjs --list",
     "build:config": "node scripts/sws-config.mjs"
   },
   "devDependencies": {

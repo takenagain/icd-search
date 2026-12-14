@@ -1,27 +1,46 @@
 import { defineConfig, devices } from '@playwright/test';
+import { resolve } from 'node:path';
 
-// The tests run against the built site (../dist) served by scripts/serve.mjs, which sends the
-// same CSP / cache / compression headers as the container image. Set E2E_BASE_URL to run the same
-// tests against any running server instead, e.g. the container image in CI.
-const external = process.env.E2E_BASE_URL;
+const mode = process.env.E2E_MODE ?? 'local-acceptance';
+const local = mode === 'local-acceptance';
+const hostedDiagnostic = mode === 'hosted-diagnostic';
+if (!local && !hostedDiagnostic) throw new Error(`Unsupported E2E_MODE: ${mode}`);
+
+const baseURL = local
+  ? 'https://icdex-ui.localhost:18443'
+  : process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173';
+if (hostedDiagnostic && !/^http:\/\/127\.0\.0\.1:(4173|8080)$/.test(baseURL)) {
+  throw new Error('Hosted diagnostics may target only their loopback static-site or container server');
+}
+const outputDir = local
+  ? process.env.E2E_OUTPUT_DIR
+  : resolve('test-results/hosted-diagnostics');
+if (local && !outputDir) throw new Error('Run `npm run test:e2e` to create private per-run output and check the shared lease');
+
 export default defineConfig({
   testDir: 'e2e',
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 4,
-  retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : [['list']],
-  use: { baseURL: external ?? 'http://127.0.0.1:4173', trace: 'retain-on-failure' },
+  forbidOnly: true,
+  workers: 2,
+  retries: 0,
+  outputDir,
+  reporter: local
+    ? [['list'], [resolve('e2e/local-acceptance-reporter.mjs')]]
+    : [['list']],
+  use: { baseURL, trace: 'retain-on-failure' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: /(mobile|screenshots)\.spec\.ts/ },
     { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /mobile\.spec\.ts/ },
     { name: 'screenshots', use: { ...devices['Desktop Chrome'], viewport: { width: 1180, height: 760 } }, testMatch: /screenshots\.spec\.ts/ },
   ],
-  webServer: external ? undefined : {
+  // A managed server is allowed only for the separately named hosted diagnostic job.
+  // The local acceptance mode always attaches to the retained HTTPS candidate lane.
+  webServer: hostedDiagnostic && !process.env.E2E_BASE_URL ? {
     command: 'node scripts/serve.mjs --port 4173',
     url: 'http://127.0.0.1:4173/health',
     reuseExistingServer: !process.env.CI,
     timeout: 20_000,
-  },
+  } : undefined,
 });

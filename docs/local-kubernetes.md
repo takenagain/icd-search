@@ -117,7 +117,8 @@ because the required evidence is not yet available:
 The hosted CI jobs remain UI diagnostics against the built site and container. Their outputs do not
 attest either retained lane, local TLS, image/catalog provenance, a browser lease, restart/profile
 persistence, or a release transition. The site job keeps the existing `Build site and e2e` check name
-and uploads its HTML report under `web/test-results/hosted-diagnostics/playwright-report`.
+and uploads its HTML report from `web/playwright-report` alongside traces under
+`web/test-results/hosted-diagnostics`.
 
 This source continues from `c5f705541e30b544428962280ac2a0213f252a10`, the runtime-pin parent for open
 PR #6. Preserve the static-web-server digest and shipped catalog revisions. Any eventual issue-closing

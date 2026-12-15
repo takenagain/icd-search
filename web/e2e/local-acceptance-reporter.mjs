@@ -2,7 +2,7 @@ import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { userInfo } from 'node:os';
 import { realpathSync } from 'node:fs';
-import { assertSafePath, openPrivateFile, verifyOpenFile, closePrivateFile } from '../scripts/local-acceptance-custody.mjs';
+import { assertSafePath, securePrivateDirectoryMode, openPrivateFile, verifyOpenFile, closePrivateFile } from '../scripts/local-acceptance-custody.mjs';
 import { readRuntimeEvidenceBoundary } from '../scripts/runtime-evidence-producer.mjs';
 
 export default class LocalAcceptanceReporter {
@@ -38,6 +38,7 @@ export default class LocalAcceptanceReporter {
     if (JSON.stringify(scenarios) !== JSON.stringify(expected)) this.configurationErrors.push('one or more required scenarios did not complete exactly once');
     if (failed.length) this.configurationErrors.push(`required scenarios were skipped, flaky, timed out, or failed: ${JSON.stringify(failed)}`);
     if (result.status !== 'passed') this.configurationErrors.push(`Playwright finished with status ${result.status}`);
+    this.configurationErrors.push('platform evidence comparison and launcher-owned report finalization are unavailable; local acceptance cannot be marked passed');
 
     const outputFile = process.env.E2E_RESULTS_FILE;
     const candidateFile = process.env.E2E_CANDIDATE_FILE;
@@ -58,14 +59,10 @@ export default class LocalAcceptanceReporter {
           privateDirectories: [dirname(dirname(outputFile)), dirname(candidateFile)],
         });
         candidate = JSON.parse(candidateRecord.bytes.toString('utf8'));
-        for (const directory of [candidate.output_dir, candidate.temporary_dir]) {
-          assertSafePath(directory, {
-            trustedRoot: home,
-            label: 'per-run browser directory',
-            finalType: 'directory',
-            privateDirectories: [outputRoot, dirname(candidateFile), directory],
-          });
-        }
+        const runDir = dirname(candidateFile);
+        if (dirname(candidate.output_dir) !== runDir || dirname(candidate.temporary_dir) !== runDir) throw new Error('browser output and temporary directories must stay inside the same per-run directory');
+        securePrivateDirectoryMode(candidate.output_dir, { trustedRoot: home, label: 'Playwright output directory', privateDirectories: [outputRoot, runDir] });
+        securePrivateDirectoryMode(candidate.temporary_dir, { trustedRoot: home, label: 'private browser temporary directory', privateDirectories: [outputRoot, runDir] });
         readRuntimeEvidenceBoundary('completion');
       } catch (error) {
         this.configurationErrors.push(`runtime evidence or candidate custody could not be verified at completion (${error.message})`);

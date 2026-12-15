@@ -1,10 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 import { resolve } from 'node:path';
+import { readRuntimeEvidenceBoundary } from './scripts/runtime-evidence-producer.mjs';
 
 const mode = process.env.E2E_MODE;
 const local = mode === 'local-acceptance';
 const hostedDiagnostic = mode === 'hosted-diagnostic';
 if (!local && !hostedDiagnostic) throw new Error(`Unsupported E2E_MODE: ${mode}`);
+if (local) readRuntimeEvidenceBoundary('Playwright configuration');
 
 const baseURL = local
   ? 'https://icdex-ui.localhost:18443'

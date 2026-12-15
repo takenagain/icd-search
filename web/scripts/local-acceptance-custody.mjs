@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync } from 'node:fs';
+import { chmodSync, closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync } from 'node:fs';
 import { isAbsolute, relative, sep } from 'node:path';
 
 function beneath(root, path) {
@@ -35,6 +35,7 @@ export function assertSafePath(path, { trustedRoot, label, finalType, finalMode,
   const rootStat = lstatSync(root);
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) throw new Error('trusted home must be a real directory');
   if (process.getuid?.() !== rootStat.uid) throw new Error('trusted home is not owned by the current user');
+  if ((rootStat.mode & 0o022) !== 0) throw new Error('trusted home is writable by group or other users');
   for (let i = 0; i < parts.length; i++) {
     current = `${current}${sep}${parts[i]}`;
     const st = lstatSync(current);
@@ -57,6 +58,10 @@ export function assertSafePath(path, { trustedRoot, label, finalType, finalMode,
 export function createPrivateDirectory(path, { trustedRoot, label, privateDirectories = [path] }) {
   const root = realpathSync(trustedRoot);
   if (!isAbsolute(path) || !beneath(root, path) || path === root) throw new Error(`${label} must be an absolute path below the trusted home`);
+  const rootStat = lstatSync(root);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory() || rootStat.uid !== process.getuid?.() || (rootStat.mode & 0o022) !== 0) {
+    throw new Error('trusted home must be a current-user-owned directory that is not writable by group or other users');
+  }
   const parts = relative(root, path).split(sep).filter(Boolean);
   let current = root;
   for (const part of parts) {
@@ -69,6 +74,22 @@ export function createPrivateDirectory(path, { trustedRoot, label, privateDirect
     if (privateDirectories.includes(current)) assertOwner(st, `${label} directory`, 0o700);
   }
   if (realpathSync(path) !== path) throw new Error(`${label} path is not canonical`);
+  return path;
+}
+
+export function securePrivateDirectoryMode(path, { trustedRoot, label, privateDirectories = [] }) {
+  try {
+    assertSafePath(path, { trustedRoot, label, finalType: 'directory', privateDirectories });
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    createPrivateDirectory(path, { trustedRoot, label, privateDirectories: [...privateDirectories, path] });
+    return path;
+  }
+  const st = lstatSync(path);
+  if (st.isSymbolicLink() || !st.isDirectory() || st.uid !== process.getuid?.()) throw new Error(`${label} is not an owner-controlled directory`);
+  if ((st.mode & 0o022) !== 0) throw new Error(`${label} is writable by group or other users`);
+  chmodSync(path, 0o700);
+  assertSafePath(path, { trustedRoot, label, finalType: 'directory', privateDirectories: [...privateDirectories, path] });
   return path;
 }
 

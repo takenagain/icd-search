@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, chmodSync, readdirSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, lstatSync, mkdirSync, readFileSync, chmodSync, readdirSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,8 +29,14 @@ const gitEnv = {
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_ATTR_NOSYSTEM: '1',
+  GIT_NO_REPLACE_OBJECTS: '1',
   GIT_OPTIONAL_LOCKS: '0',
   GIT_TERMINAL_PROMPT: '0',
+  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: 'core.attributesFile',
+  GIT_CONFIG_VALUE_0: '/dev/null',
+  GIT_CONFIG_KEY_1: 'core.excludesFile',
+  GIT_CONFIG_VALUE_1: '/dev/null',
 };
 
 function fail(message) {
@@ -58,8 +64,28 @@ function runGit(args) {
   return result.stdout ?? '';
 }
 
+function rejectLocalGitRules(gitDir) {
+  const infoDir = join(gitDir, 'info');
+  let info;
+  try { info = lstatSync(infoDir); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+  if (info.isSymbolicLink() || !info.isDirectory()) fail('repository-local Git info directory must be a real directory');
+  for (const name of ['attributes', 'exclude']) {
+    const path = join(infoDir, name);
+    let st;
+    try { st = lstatSync(path); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    if (st.isSymbolicLink() || !st.isFile()) fail(`repository-local info/${name} must be a regular file`);
+    const contents = readFileSync(path, 'utf8');
+    if (contents.split(/\r?\n/).some((line) => line.trim() && !line.trimStart().startsWith('#'))) {
+      fail(`repository-local info/${name} contains unreviewed rules`);
+    }
+  }
+}
+
 function assertCleanReviewedTree() {
   if (realpathSync(repo) !== repo) fail('source repository path is not canonical');
+  const gitDir = realpathSync(runGit(['rev-parse', '--absolute-git-dir']).trim());
+  rejectLocalGitRules(gitDir);
+  if (runGit(['for-each-ref', '--format=%(refname)', 'refs/replace/']).trim()) fail('Git replacement refs are not accepted for the reviewed source');
   const head = runGit(['rev-parse', '--verify', 'HEAD^{commit}']).trim();
   const tree = runGit(['rev-parse', '--verify', 'HEAD^{tree}']).trim();
   const status = runGit(['status', '--porcelain=v1', '--untracked-files=all', '--ignored=no', '--no-renames']);
@@ -121,10 +147,11 @@ function makeSnapshot(runDir, source) {
   const depsStat = lstatSync(sourceDeps);
   if (depsStat.isSymbolicLink() || !depsStat.isDirectory() || depsStat.uid !== uid || (depsStat.mode & 0o022) !== 0) fail('installed Playwright dependency tree is unsafe or missing');
   const snapshotDeps = join(snapshotDir, 'web/node_modules');
-  cpSync(sourceDeps, snapshotDeps, { recursive: true, dereference: false, errorOnExist: true, preserveTimestamps: true });
+  cpSync(sourceDeps, snapshotDeps, { recursive: true, dereference: false, verbatimSymlinks: true, errorOnExist: true, preserveTimestamps: true });
   const dependencySha256 = dependencyTreeSha256(snapshotDeps);
   makeReadOnly(snapshotDir);
-  return { archivePath, archiveSha256, snapshotDir, snapshotDeps, dependencySha256 };
+  const snapshotSha256 = dependencyTreeSha256(snapshotDir);
+  return { archivePath, archiveSha256, snapshotDir, snapshotDeps, dependencySha256, snapshotSha256 };
 }
 
 function createRunOutput(runId) {
@@ -169,6 +196,7 @@ const candidate = {
   source_tree_sha: source.tree,
   reviewed_archive_sha256: sourceCandidate.archiveSha256,
   playwright_dependency_tree_sha256: sourceCandidate.dependencySha256,
+  reviewed_snapshot_sha256: sourceCandidate.snapshotSha256,
   reviewed_harness: 'immutable Git archive plus immutable installed dependency snapshot',
   base_url: baseURL,
   output_dir: output.outputDir,
@@ -201,7 +229,8 @@ try {
   const afterSource = assertCleanReviewedTree();
   if (afterSource.head !== source.head || afterSource.tree !== source.tree) throw new Error('reviewed HEAD or tree changed during the browser run');
   if (hash(readFileSync(sourceCandidate.archivePath)) !== sourceCandidate.archiveSha256) throw new Error('reviewed source archive changed during the browser run');
-  if (dependencyTreeSha256(sourceCandidate.snapshotDeps) !== sourceCandidate.dependencySha256) throw new Error('locked Playwright dependency snapshot changed during the browser run');
+  if (dependencyTreeSha256(sourceCandidate.snapshotDeps) !== sourceCandidate.dependencySha256) throw new Error('installed Playwright dependency snapshot changed during the browser run');
+  if (dependencyTreeSha256(sourceCandidate.snapshotDir) !== sourceCandidate.snapshotSha256) throw new Error('immutable reviewed harness snapshot changed during the browser run');
   verifyOpenFile(candidateRecord, { trustedRoot: home, label: 'candidate metadata', finalMode: 0o600, privateDirectories: [outputRoot, output.runDir] });
   readRuntimeEvidenceBoundary('completion');
 } catch (error) {

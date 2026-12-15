@@ -26,7 +26,7 @@ function readOpenBytes(fd, size, label) {
   return bytes;
 }
 
-export function assertSafePath(path, { trustedRoot, label, finalType, finalMode, privateDirectories = [] }) {
+export function assertSafePath(path, { trustedRoot, label, finalType, finalMode, allowWritableFinalDirectory = false, privateDirectories = [] }) {
   if (!isAbsolute(path)) throw new Error(`${label} path must be absolute`);
   const root = realpathSync(trustedRoot);
   if (!beneath(root, path)) throw new Error(`${label} must be below the trusted home directory`);
@@ -47,7 +47,9 @@ export function assertSafePath(path, { trustedRoot, label, finalType, finalMode,
     } else {
       if (!st.isDirectory()) throw new Error(`${label} parent must be a directory`);
       if (st.uid !== process.getuid?.()) throw new Error(`${label} parent is not owned by the current user`);
-      if ((st.mode & 0o022) !== 0) throw new Error(`${label} parent is writable by group or other users`);
+      if ((st.mode & 0o022) !== 0 && !(isFinal && finalType === 'directory' && allowWritableFinalDirectory)) {
+        throw new Error(`${label} parent is writable by group or other users`);
+      }
       if (privateDirectories.includes(current)) assertOwner(st, `${label} directory`, 0o700);
     }
   }
@@ -79,7 +81,7 @@ export function createPrivateDirectory(path, { trustedRoot, label, privateDirect
 
 export function securePrivateDirectoryMode(path, { trustedRoot, label, privateDirectories = [] }) {
   try {
-    assertSafePath(path, { trustedRoot, label, finalType: 'directory', privateDirectories });
+    assertSafePath(path, { trustedRoot, label, finalType: 'directory', allowWritableFinalDirectory: true, privateDirectories });
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     createPrivateDirectory(path, { trustedRoot, label, privateDirectories: [...privateDirectories, path] });
@@ -87,7 +89,6 @@ export function securePrivateDirectoryMode(path, { trustedRoot, label, privateDi
   }
   const st = lstatSync(path);
   if (st.isSymbolicLink() || !st.isDirectory() || st.uid !== process.getuid?.()) throw new Error(`${label} is not an owner-controlled directory`);
-  if ((st.mode & 0o022) !== 0) throw new Error(`${label} is writable by group or other users`);
   chmodSync(path, 0o700);
   assertSafePath(path, { trustedRoot, label, finalType: 'directory', privateDirectories: [...privateDirectories, path] });
   return path;

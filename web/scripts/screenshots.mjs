@@ -23,6 +23,7 @@ const uid = process.getuid?.();
 const cleanPath = '/usr/local/bin:/usr/bin:/bin';
 
 if (process.platform !== 'linux' || typeof uid !== 'number') fail('owner-only screenshot artifacts require the Linux runner');
+process.umask(0o077);
 if (home !== accountHome) fail('HOME cannot redirect screenshot artifacts away from the current account home');
 if (process.env.E2E_MODE !== 'hosted-diagnostic' || process.env.E2E_BASE_URL !== baseURL) fail('the named screenshot command must use hosted-diagnostic mode at http://127.0.0.1:4173');
 const forbidden = Object.keys(process.env).filter((key) => {

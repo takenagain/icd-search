@@ -32,7 +32,7 @@ const gitEnv = {
   GIT_NO_REPLACE_OBJECTS: '1',
   GIT_OPTIONAL_LOCKS: '0',
   GIT_TERMINAL_PROMPT: '0',
-  GIT_CONFIG_COUNT: '8',
+  GIT_CONFIG_COUNT: '11',
   GIT_CONFIG_KEY_0: 'core.attributesFile',
   GIT_CONFIG_VALUE_0: '/dev/null',
   GIT_CONFIG_KEY_1: 'core.excludesFile',
@@ -49,6 +49,12 @@ const gitEnv = {
   GIT_CONFIG_VALUE_6: 'true',
   GIT_CONFIG_KEY_7: 'core.autocrlf',
   GIT_CONFIG_VALUE_7: 'false',
+  GIT_CONFIG_KEY_8: 'core.trustctime',
+  GIT_CONFIG_VALUE_8: 'true',
+  GIT_CONFIG_KEY_9: 'core.checkStat',
+  GIT_CONFIG_VALUE_9: 'default',
+  GIT_CONFIG_KEY_10: 'core.ignorestat',
+  GIT_CONFIG_VALUE_10: 'false',
 };
 
 function fail(message) {
@@ -87,7 +93,7 @@ function rejectLocalGitRules(gitDir) {
     try { st = lstatSync(path); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
     if (st.isSymbolicLink() || !st.isFile()) fail(`repository-local info/${name} must be a regular file`);
     const contents = readFileSync(path, 'utf8');
-    if (contents.split(/\r?\n/).some((line) => line.trim() && !line.startsWith('#'))) {
+    if (contents.split(/\r?\n/).some((line) => line.length > 0 && !line.startsWith('#'))) {
       fail(`repository-local info/${name} contains unreviewed rules`);
     }
   }

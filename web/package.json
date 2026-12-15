@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && npm run typecheck:harness",
+    "typecheck:harness": "tsc --noEmit --project tsconfig.harness.json",
     "build:wasm": "node scripts/build-wasm.mjs",
     "build:data": "node scripts/build-data.mjs",
     "build:site": "vite build",
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
+    "@types/node": "26.6.12",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   },

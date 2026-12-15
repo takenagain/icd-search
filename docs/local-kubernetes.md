@@ -37,10 +37,14 @@ no admitted Icdex runtime-evidence producer or agreed consumer interface. A host
 source listing, screenshot, Rust test, or hand-authored receipt cannot satisfy that gate.
 
 Install dependencies before requesting a browser lease: `cd web && npm ci`, then install the
-Playwright-managed Chromium browser: `cd web && npx playwright install chromium`. After `make build`,
-start the preview with `make serve` before screenshot diagnostics at `http://127.0.0.1:4173`; they store browser
-artifacts and temporary files under the owner-only directory printed by the command in
-`~/.local/share/icd-search/ui-runs/`. Screenshot output is not browser-pass evidence.
+Playwright-managed Chromium browser: `cd web && npx playwright install chromium`. The platform owner
+must approve that local Chromium for the exact-candidate lane and admit its egress policy. The
+owner-managed local CA must be trusted by Chromium with ordinary TLS certificate verification
+enabled. These browser, trust, and egress prerequisites are still pending; the source does not
+configure or attest them. After `make build`, start the preview with `make serve` before screenshot
+diagnostics at `http://127.0.0.1:4173`; they store browser artifacts and temporary files under the
+owner-only directory printed by the command in `~/.local/share/icd-search/ui-runs/`. Screenshot
+output is not browser-pass evidence.
 
 ## Required platform evidence contract
 
@@ -95,7 +99,7 @@ or incomplete result. The screenshot project is excluded from these 24 cases.
 | Code | Definitions, related entries, and previews use visible text and controls. The anatomy figure's caption and accessible image label name the intended region; actual rendered highlight geometry/color is not independently verified. |
 | Catalogs | Installs and imports use normal UI controls, followed by visible local search and cross-reference outcomes. WHO/IARC external links are checked as visible hrefs; external navigation is unaccepted. |
 | Graph | Accessible labels and links, visible legend, navigation, keyboard `E` expansion of a focused neighbor, and pagination through the visible More control are asserted. No hidden SVG state or individual edge rendering is inspected. |
-| Mobile | Main content plus the opened chapter panel, filter, checkbox, and matching link are checked against the viewport. Whole-document horizontal scrolling remains unaccepted. |
+| Mobile | Main content plus the opened chapter panel, filter, checkbox and its label, and matching link have horizontal-bound and viewport-intersection checks. The scenario uses the checkbox, verifies its rendered results, follows the chapter link to its heading, and confirms the panel collapses. Whole-document horizontal scrolling remains unaccepted. |
 | Cross-cutting | Console/CSP absence, IndexedDB state, HTTP status, catalog request counts, and backend/network payloads are not acceptance assertions. |
 
 The following remain unaccepted because the product has no corresponding user-visible control or

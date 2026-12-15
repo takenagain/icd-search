@@ -7,6 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { readRuntimeEvidenceBoundary } from './runtime-evidence-producer.mjs';
 import { createPrivateDirectory, openPrivateFile, verifyOpenFile, closePrivateFile } from './local-acceptance-custody.mjs';
 
+/** @typedef {{ head: string, tree: string }} SourceRevision */
+/** @typedef {{ archivePath: string, archiveSha256: string, snapshotDir: string, snapshotDeps: string, dependencySha256: string, snapshotSha256: string }} Snapshot */
+/** @typedef {{ runDir: string, tempDir: string, outputDir: string }} RunOutput */
+
 const webDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(webDir, '..');
 const accountHome = realpathSync(userInfo().homedir);
@@ -57,11 +61,18 @@ const gitEnv = {
   GIT_CONFIG_VALUE_10: 'false',
 };
 
+/** @param {string} message @returns {never} */
 function fail(message) {
   console.error(`local UI acceptance: BLOCKED: ${message}`);
   process.exit(2);
 }
 
+/** @param {unknown} error @returns {error is NodeJS.ErrnoException} */
+function isNodeError(error) {
+  return error instanceof Error && 'code' in error;
+}
+
+/** @param {Buffer} bytes */
 function hash(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
@@ -76,21 +87,23 @@ function rejectOverrides() {
   if (forbidden.length) fail(`environment overrides are not accepted by local browser acceptance: ${forbidden.sort().join(', ')}`);
 }
 
+/** @param {string[]} args */
 function runGit(args) {
   const result = spawnSync('/usr/bin/git', args, { cwd: repo, encoding: 'utf8', env: gitEnv });
   if (result.status !== 0) fail(`controlled git ${args.join(' ')} failed: ${(result.stderr ?? '').trim()}`);
   return result.stdout ?? '';
 }
 
+/** @param {string} gitDir */
 function rejectLocalGitRules(gitDir) {
   const infoDir = join(gitDir, 'info');
   let info;
-  try { info = lstatSync(infoDir); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+  try { info = lstatSync(infoDir); } catch (error) { if (isNodeError(error) && error.code === 'ENOENT') return; throw error; }
   if (info.isSymbolicLink() || !info.isDirectory()) fail('repository-local Git info directory must be a real directory');
   for (const name of ['attributes', 'exclude']) {
     const path = join(infoDir, name);
     let st;
-    try { st = lstatSync(path); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+    try { st = lstatSync(path); } catch (error) { if (isNodeError(error) && error.code === 'ENOENT') continue; throw error; }
     if (st.isSymbolicLink() || !st.isFile()) fail(`repository-local info/${name} must be a regular file`);
     const contents = readFileSync(path, 'utf8');
     if (contents.split(/\r?\n/).some((line) => line.length > 0 && !line.startsWith('#'))) {
@@ -99,9 +112,11 @@ function rejectLocalGitRules(gitDir) {
   }
 }
 
+/** @param {string} head */
 function verifyTrackedWorktreeContents(head) {
   const treeEntries = runGit(['ls-tree', '-rz', '--full-tree', head]).split('\0').filter(Boolean);
   const indexEntries = runGit(['ls-files', '--stage', '-z']).split('\0').filter(Boolean);
+  /** @type {Map<string, { mode: string, oid: string }>} */
   const tree = new Map();
   for (const entry of treeEntries) {
     const tab = entry.indexOf('\t');
@@ -111,6 +126,7 @@ function verifyTrackedWorktreeContents(head) {
     if (tree.has(path)) fail('reviewed HEAD contains a duplicate tracked path');
     tree.set(path, { mode: match[1], oid: match[3] });
   }
+  /** @type {Map<string, { mode: string, oid: string }>} */
   const index = new Map();
   for (const entry of indexEntries) {
     const tab = entry.indexOf('\t');
@@ -136,12 +152,13 @@ function verifyTrackedWorktreeContents(head) {
     try {
       if (realpathSync(parentPath) !== parentPath) fail(`tracked path has a non-canonical parent: ${path}`);
     } catch (error) {
-      if (error.code === 'ENOENT') fail(`tracked path parent is missing from the worktree: ${path}`);
+      if (isNodeError(error) && error.code === 'ENOENT') fail(`tracked path parent is missing from the worktree: ${path}`);
       throw error;
     }
     let st;
-    try { st = lstatSync(worktreePath); } catch (error) { if (error.code === 'ENOENT') fail(`tracked path is missing from the worktree: ${path}`); throw error; }
+    try { st = lstatSync(worktreePath); } catch (error) { if (isNodeError(error) && error.code === 'ENOENT') fail(`tracked path is missing from the worktree: ${path}`); throw error; }
 
+    /** @type {Buffer} */
     let bytes;
     if (expected.mode === '100644' || expected.mode === '100755') {
       if (!st.isFile()) fail(`tracked regular file changed type in the worktree: ${path}`);
@@ -181,6 +198,7 @@ function assertCleanReviewedTree() {
   return { head, tree };
 }
 
+/** @param {string} path */
 function makeReadOnly(path) {
   const st = lstatSync(path);
   if (st.isSymbolicLink()) return;
@@ -192,8 +210,10 @@ function makeReadOnly(path) {
   }
 }
 
+/** @param {string} root */
 function dependencyTreeSha256(root) {
   const digest = createHash('sha256');
+  /** @param {string} path */
   function visit(path) {
     const st = lstatSync(path);
     const name = relative(root, path) || '.';
@@ -218,6 +238,7 @@ function dependencyTreeSha256(root) {
   return digest.digest('hex');
 }
 
+/** @param {string} runDir @param {SourceRevision} source @returns {Snapshot} */
 function makeSnapshot(runDir, source) {
   const archivePath = join(runDir, 'reviewed-source.tar');
   const archived = spawnSync('/usr/bin/git', ['archive', '--format=tar', '--output', archivePath, source.head], { cwd: repo, env: gitEnv, encoding: 'utf8' });
@@ -240,6 +261,7 @@ function makeSnapshot(runDir, source) {
   return { archivePath, archiveSha256, snapshotDir, snapshotDeps, dependencySha256, snapshotSha256 };
 }
 
+/** @param {string} runId @returns {RunOutput} */
 function createRunOutput(runId) {
   createPrivateDirectory(outputRoot, { trustedRoot: home, label: 'per-run output parent', privateDirectories: [outputRoot] });
   const runDir = join(outputRoot, runId);
@@ -262,7 +284,7 @@ if (!existsSync(join(webDir, 'node_modules/.bin/playwright'))) fail('Playwright 
 try {
   readRuntimeEvidenceBoundary('preflight');
 } catch (error) {
-  fail(error.message);
+  fail(error instanceof Error ? error.message : String(error));
 }
 
 const artifactId = `ui-${randomUUID()}`;
@@ -270,7 +292,7 @@ let output;
 try {
   output = createRunOutput(artifactId);
 } catch (error) {
-  fail(`private run output is unavailable or unsafe (${error.message})`);
+  fail(`private run output is unavailable or unsafe (${error instanceof Error ? error.message : String(error)})`);
 }
 const sourceCandidate = makeSnapshot(output.runDir, source);
 const candidatePath = join(output.runDir, 'candidate.json');
@@ -321,7 +343,7 @@ try {
   verifyOpenFile(candidateRecord, { trustedRoot: home, label: 'candidate metadata', finalMode: 0o600, privateDirectories: [outputRoot, output.runDir] });
   readRuntimeEvidenceBoundary('completion');
 } catch (error) {
-  finalError = error.message;
+  finalError = error instanceof Error ? error.message : String(error);
   console.error(`local UI acceptance: BLOCKED: ${finalError}`);
 }
 closePrivateFile(candidateRecord);

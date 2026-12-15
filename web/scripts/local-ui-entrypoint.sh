@@ -6,4 +6,4 @@ if [ -n "${NODE_OPTIONS:-}" ]; then
   exit 2
 fi
 
-exec node scripts/e2e.mjs
+exec node scripts/e2e.mjs "$@"

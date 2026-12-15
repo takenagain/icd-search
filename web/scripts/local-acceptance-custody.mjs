@@ -3,21 +3,31 @@ import { constants } from 'node:fs';
 import { chmodSync, closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync } from 'node:fs';
 import { isAbsolute, relative, sep } from 'node:path';
 
+/** @typedef {import('node:fs').Stats} Stats */
+/** @typedef {{ trustedRoot: string, label: string, finalType?: 'file' | 'directory', finalMode?: number, allowWritableFinalDirectory?: boolean, privateDirectories?: string[] }} PathOptions */
+/** @typedef {PathOptions & { finalMode: number }} OpenFileOptions */
+
+/** @param {string} root @param {string} path */
 function beneath(root, path) {
   const rel = relative(root, path);
   return rel === '' || rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
+/** @param {Stats} a @param {Stats} b */
 function sameIdentity(a, b) {
   return a.dev === b.dev && a.ino === b.ino;
 }
 
+/** @param {Stats} st @param {string} label @param {number | undefined} expectedMode */
 function assertOwner(st, label, expectedMode) {
   const uid = process.getuid?.();
   if (typeof uid !== 'number' || st.uid !== uid) throw new Error(`${label} is not owned by uid ${uid}`);
-  if ((st.mode & 0o777) !== expectedMode) throw new Error(`${label} mode must be ${expectedMode.toString(8)}`);
+  if (expectedMode === undefined || (st.mode & 0o777) !== expectedMode) {
+    throw new Error(`${label} mode must be ${expectedMode?.toString(8) ?? 'specified'}`);
+  }
 }
 
+/** @param {number} fd @param {number} size @param {string} label */
 function readOpenBytes(fd, size, label) {
   if (size > 8 * 1024 * 1024) throw new Error(`${label} exceeds the 8 MiB metadata limit`);
   const bytes = Buffer.alloc(size);
@@ -26,6 +36,7 @@ function readOpenBytes(fd, size, label) {
   return bytes;
 }
 
+/** @param {string} path @param {PathOptions} options */
 export function assertSafePath(path, { trustedRoot, label, finalType, finalMode, allowWritableFinalDirectory = false, privateDirectories = [] }) {
   if (!isAbsolute(path)) throw new Error(`${label} path must be absolute`);
   const root = realpathSync(trustedRoot);
@@ -57,6 +68,7 @@ export function assertSafePath(path, { trustedRoot, label, finalType, finalMode,
   return path;
 }
 
+/** @param {string} path @param {PathOptions} options */
 export function createPrivateDirectory(path, { trustedRoot, label, privateDirectories = [path] }) {
   const root = realpathSync(trustedRoot);
   if (!isAbsolute(path) || !beneath(root, path) || path === root) throw new Error(`${label} must be an absolute path below the trusted home`);
@@ -68,7 +80,10 @@ export function createPrivateDirectory(path, { trustedRoot, label, privateDirect
   let current = root;
   for (const part of parts) {
     current = `${current}${sep}${part}`;
-    try { mkdirSync(current, { mode: 0o700 }); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+    try { mkdirSync(current, { mode: 0o700 }); } catch (error) {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined;
+      if (code !== 'EEXIST') throw error;
+    }
     const st = lstatSync(current);
     if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`${label} path contains a non-directory or symbolic link`);
     if (st.uid !== process.getuid?.()) throw new Error(`${label} path is not owned by the current user`);
@@ -79,11 +94,12 @@ export function createPrivateDirectory(path, { trustedRoot, label, privateDirect
   return path;
 }
 
+/** @param {string} path @param {PathOptions} options */
 export function securePrivateDirectoryMode(path, { trustedRoot, label, privateDirectories = [] }) {
   try {
     assertSafePath(path, { trustedRoot, label, finalType: 'directory', allowWritableFinalDirectory: true, privateDirectories });
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+    if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
     createPrivateDirectory(path, { trustedRoot, label, privateDirectories: [...privateDirectories, path] });
     return path;
   }
@@ -94,6 +110,7 @@ export function securePrivateDirectoryMode(path, { trustedRoot, label, privateDi
   return path;
 }
 
+/** @param {string} path @param {OpenFileOptions} options */
 export function openPrivateFile(path, options) {
   assertSafePath(path, { ...options, finalType: 'file' });
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
@@ -121,10 +138,12 @@ export function openPrivateFile(path, options) {
   }
 }
 
+/** @param {number} fd */
 function closeFile(fd) {
   try { closeSync(fd); } catch { /* best-effort cleanup after a failed open */ }
 }
 
+/** @param {ReturnType<typeof openPrivateFile>} record @param {OpenFileOptions} options */
 export function verifyOpenFile(record, options) {
   assertSafePath(record.path, { ...options, finalType: 'file' });
   const opened = fstatSync(record.fd);
@@ -143,6 +162,7 @@ export function verifyOpenFile(record, options) {
   if (sha256 !== record.sha256) throw new Error(`${options.label} bytes changed during acceptance`);
 }
 
+/** @param {ReturnType<typeof openPrivateFile>} record */
 export function closePrivateFile(record) {
   closeSync(record.fd);
 }

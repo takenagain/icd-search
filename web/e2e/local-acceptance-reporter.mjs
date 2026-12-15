@@ -5,13 +5,22 @@ import { realpathSync } from 'node:fs';
 import { assertSafePath, securePrivateDirectoryMode, openPrivateFile, verifyOpenFile, closePrivateFile } from '../scripts/local-acceptance-custody.mjs';
 import { readRuntimeEvidenceBoundary } from '../scripts/runtime-evidence-producer.mjs';
 
+/** @typedef {{ scenario: string, status: string, retry: number, duration_ms: number }} CollectedTest */
+/** @typedef {{ schema: number, acceptance: string, artifact_id: string, source_sha: string, source_tree_sha: string, reviewed_archive_sha256: string, playwright_dependency_tree_sha256: string, reviewed_snapshot_sha256: string, reviewed_harness: string, base_url: string, output_dir: string, temporary_dir: string }} Candidate */
+
 export default class LocalAcceptanceReporter {
+  /** @type {string[]} */
+  expected;
+  /** @type {CollectedTest[]} */
+  tests = [];
+  /** @type {string[]} */
+  configurationErrors = [];
+
   constructor() {
     this.expected = JSON.parse(readFileSync(new URL('./acceptance-inventory.json', import.meta.url), 'utf8'));
-    this.tests = [];
-    this.configurationErrors = [];
   }
 
+  /** @param {import('playwright/types/testReporter').FullConfig} _config @param {import('playwright/types/testReporter').Suite} suite */
   onBegin(_config, suite) {
     const actual = suite.allTests().map((test) => `${test.parent.project()?.name}::${test.title}`).sort();
     const expected = [...this.expected].sort();
@@ -21,6 +30,7 @@ export default class LocalAcceptanceReporter {
     }
   }
 
+  /** @param {import('playwright/types/testReporter').TestCase} test @param {import('playwright/types/testReporter').TestResult} result */
   onTestEnd(test, result) {
     this.tests.push({
       scenario: `${test.parent.project()?.name}::${test.title}`,
@@ -30,6 +40,7 @@ export default class LocalAcceptanceReporter {
     });
   }
 
+  /** @param {import('playwright/types/testReporter').FullResult} result */
   async onEnd(result) {
     const scenarios = this.tests.map((test) => test.scenario).sort();
     const expected = [...this.expected].sort();
@@ -44,7 +55,9 @@ export default class LocalAcceptanceReporter {
     const candidateFile = process.env.E2E_CANDIDATE_FILE;
     const home = realpathSync(userInfo().homedir);
     const outputRoot = join(home, '.local/share/icd-search/ui-runs');
+    /** @type {ReturnType<typeof openPrivateFile> | undefined} */
     let candidateRecord;
+    /** @type {Candidate | undefined} */
     let candidate;
     if (!outputFile || !candidateFile) this.configurationErrors.push('private candidate/result output paths are missing');
     if (outputFile && candidateFile) {
@@ -58,14 +71,15 @@ export default class LocalAcceptanceReporter {
           finalMode: 0o600,
           privateDirectories: [dirname(dirname(outputFile)), dirname(candidateFile)],
         });
-        candidate = JSON.parse(candidateRecord.bytes.toString('utf8'));
+        const parsedCandidate = /** @type {Candidate} */ (JSON.parse(candidateRecord.bytes.toString('utf8')));
+        candidate = parsedCandidate;
         const runDir = dirname(candidateFile);
-        if (dirname(candidate.output_dir) !== runDir || dirname(candidate.temporary_dir) !== runDir) throw new Error('browser output and temporary directories must stay inside the same per-run directory');
-        securePrivateDirectoryMode(candidate.output_dir, { trustedRoot: home, label: 'Playwright output directory', privateDirectories: [outputRoot, runDir] });
-        securePrivateDirectoryMode(candidate.temporary_dir, { trustedRoot: home, label: 'private browser temporary directory', privateDirectories: [outputRoot, runDir] });
+        if (dirname(parsedCandidate.output_dir) !== runDir || dirname(parsedCandidate.temporary_dir) !== runDir) throw new Error('browser output and temporary directories must stay inside the same per-run directory');
+        securePrivateDirectoryMode(parsedCandidate.output_dir, { trustedRoot: home, label: 'Playwright output directory', privateDirectories: [outputRoot, runDir] });
+        securePrivateDirectoryMode(parsedCandidate.temporary_dir, { trustedRoot: home, label: 'private browser temporary directory', privateDirectories: [outputRoot, runDir] });
         readRuntimeEvidenceBoundary('completion');
       } catch (error) {
-        this.configurationErrors.push(`runtime evidence or candidate custody could not be verified at completion (${error.message})`);
+        this.configurationErrors.push(`runtime evidence or candidate custody could not be verified at completion (${error instanceof Error ? error.message : String(error)})`);
       }
       try {
         if (candidateRecord) verifyOpenFile(candidateRecord, {
@@ -92,7 +106,7 @@ export default class LocalAcceptanceReporter {
         writeFileSync(outputFile, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
         chmodSync(outputFile, 0o600);
       } catch (error) {
-        this.configurationErrors.push(`private result custody could not be verified (${error.message})`);
+        this.configurationErrors.push(`private result custody could not be verified (${error instanceof Error ? error.message : String(error)})`);
       }
       if (candidateRecord) closePrivateFile(candidateRecord);
     }

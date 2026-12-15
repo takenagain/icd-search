@@ -99,6 +99,68 @@ function rejectLocalGitRules(gitDir) {
   }
 }
 
+function verifyTrackedWorktreeContents(head) {
+  const treeEntries = runGit(['ls-tree', '-rz', '--full-tree', head]).split('\0').filter(Boolean);
+  const indexEntries = runGit(['ls-files', '--stage', '-z']).split('\0').filter(Boolean);
+  const tree = new Map();
+  for (const entry of treeEntries) {
+    const tab = entry.indexOf('\t');
+    const match = tab < 0 ? null : entry.slice(0, tab).match(/^(\d{6}) (blob|commit) ([0-9a-f]+)$/);
+    if (!match) fail('reviewed HEAD contains an unsupported Git tree entry');
+    const path = entry.slice(tab + 1);
+    if (tree.has(path)) fail('reviewed HEAD contains a duplicate tracked path');
+    tree.set(path, { mode: match[1], oid: match[3] });
+  }
+  const index = new Map();
+  for (const entry of indexEntries) {
+    const tab = entry.indexOf('\t');
+    const match = tab < 0 ? null : entry.slice(0, tab).match(/^(\d{6}) ([0-9a-f]+) (\d)$/);
+    if (!match || match[3] !== '0') fail('Git index contains an unmerged or unsupported entry');
+    const path = entry.slice(tab + 1);
+    if (index.has(path)) fail('Git index contains a duplicate tracked path');
+    index.set(path, { mode: match[1], oid: match[2] });
+  }
+  if (tree.size !== index.size) fail('Git index inventory differs from reviewed HEAD');
+  const objectFormat = runGit(['rev-parse', '--show-object-format']).trim();
+  if (objectFormat !== 'sha1' && objectFormat !== 'sha256') fail(`unsupported Git object format: ${objectFormat}`);
+  for (const [path, expected] of tree) {
+    const staged = index.get(path);
+    if (!staged || staged.mode !== expected.mode || staged.oid !== expected.oid) fail('Git index differs from reviewed HEAD');
+
+    const worktreePath = resolve(repo, path);
+    const pathFromRepo = relative(repo, worktreePath);
+    if (!pathFromRepo || pathFromRepo === '..' || pathFromRepo.startsWith(`..${sep}`) || isAbsolute(pathFromRepo)) {
+      fail('tracked Git path resolves outside the reviewed source repository');
+    }
+    const parentPath = dirname(worktreePath);
+    try {
+      if (realpathSync(parentPath) !== parentPath) fail(`tracked path has a non-canonical parent: ${path}`);
+    } catch (error) {
+      if (error.code === 'ENOENT') fail(`tracked path parent is missing from the worktree: ${path}`);
+      throw error;
+    }
+    let st;
+    try { st = lstatSync(worktreePath); } catch (error) { if (error.code === 'ENOENT') fail(`tracked path is missing from the worktree: ${path}`); throw error; }
+
+    let bytes;
+    if (expected.mode === '100644' || expected.mode === '100755') {
+      if (!st.isFile()) fail(`tracked regular file changed type in the worktree: ${path}`);
+      if (((st.mode & 0o111) !== 0) !== (expected.mode === '100755')) fail(`tracked executable mode changed in the worktree: ${path}`);
+      bytes = readFileSync(worktreePath);
+    } else if (expected.mode === '120000') {
+      if (!st.isSymbolicLink()) fail(`tracked symbolic link changed type in the worktree: ${path}`);
+      const target = readlinkSync(worktreePath, { encoding: 'buffer' });
+      bytes = Buffer.isBuffer(target) ? target : Buffer.from(target);
+    } else {
+      fail(`reviewed source contains an unsupported Git mode ${expected.mode}: ${path}`);
+    }
+
+    // Git's stat cache can miss same-size edits whose restored mtime and ctime share a second.
+    const actual = createHash(objectFormat).update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+    if (actual !== expected.oid) fail(`tracked file content differs from reviewed HEAD: ${path}`);
+  }
+}
+
 function assertCleanReviewedTree() {
   if (realpathSync(repo) !== repo) fail('source repository path is not canonical');
   const gitTop = runGit(['rev-parse', '--show-toplevel']).trim();
@@ -115,6 +177,7 @@ function assertCleanReviewedTree() {
   if (status.length) fail('source checkout or explicit untracked-file inventory is dirty');
   const flags = runGit(['ls-files', '-v', '-z']).split('\0').filter(Boolean);
   if (flags.some((line) => /^[a-zS] /.test(line))) fail('Git index contains assume-unchanged or skip-worktree entries');
+  verifyTrackedWorktreeContents(head);
   return { head, tree };
 }
 

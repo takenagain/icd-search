@@ -72,7 +72,9 @@ test('mobile: the chapter browser folds away and fits the screen when opened', a
     name: 'Diseases of the respiratory system',
     exact: true,
   })).toBeVisible();
-  await expect(page.locator('.code-head .kindline .chip.big')).toHaveText('12');
+  const chapterChip = page.locator('.code-head .kindline .chip.big');
+  await expect(chapterChip).toBeVisible();
+  await expect(chapterChip).toHaveText('12');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(filter).toBeHidden();
   await expect(searchBox(page)).toBeVisible();

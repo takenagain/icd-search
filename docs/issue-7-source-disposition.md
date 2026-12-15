@@ -97,3 +97,13 @@ or a browser; the prior admission restrictions and pending runtime gates above s
 The 24 required scenarios, exact runtime/catalog pins, and product behavior are unchanged. Exact-candidate
 admission, full UI acceptance, restart/profile verification, and a real second-image rollout remain
 pending; the broader unaccepted cases above are not closed by this follow-up.
+
+### Narrow follow-up disposition on immutable source `d24743b473b838216147844deb94a5b2694d6f5c`
+
+The remaining review gap is that the exact-text assertion for the destination chapter chip does not
+assert that the chip is visible. The existing locator
+`.code-head .kindline .chip.big` targets the chip inside the destination's `.code-head`: `codeView()`
+constructs one such header and one matching chip for the rendered destination page. Keep this locator
+unchanged, bind it once, and assert `toBeVisible()` immediately before the existing exact `12` text
+assertion. This adds visibility coverage without changing selector scope, product behavior, or scenario
+inventory. Runtime admission and local UI acceptance remain unavailable.

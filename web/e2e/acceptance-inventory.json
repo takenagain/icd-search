@@ -14,7 +14,7 @@
   "desktop::a code page lists related codes with descriptions and verbatim WHO text",
   "desktop::hovering a related code shows a preview card with its description",
   "desktop::preview cards open on keyboard focus and close with Escape",
-  "desktop::anatomy diagram highlights the region for an anatomical code and for a body-system code",
+  "desktop::anatomy diagram exposes its highlighted region for anatomical and body-system codes",
   "desktop::installs ICF through Catalogs and follows an official WHO cross-reference offline",
   "desktop::finds medicines and interventions from one search form with source-specific links",
   "desktop::imports an oncology workbook with no network and retains the import after an invalid replacement",

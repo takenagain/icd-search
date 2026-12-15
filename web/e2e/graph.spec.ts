@@ -13,21 +13,22 @@ test('graph view exposes related codes and clicking a visible code recentres the
 });
 
 test('graph neighbours can be expanded with the keyboard', async ({ page }) => {
-  await openReady(page, '/graph/2063870164');
-  const more = page.getByRole('link', { name: /^Show more: \+\d+ more/ });
-  await expect(more).toBeVisible();
-  const before = await more.getAttribute('aria-label');
-  await more.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('link', { name: /^Show more: \+\d+ more/ })).not.toHaveAccessibleName(before ?? '');
+  await openReady(page, '/graph/01');
+  const neighbour = page.getByRole('link', { name: /^block Gastroenteritis or colitis of infectious origin\./ });
+  await expect(neighbour).toBeVisible();
+  await neighbour.focus();
+  await page.keyboard.press('e');
+  await expect(page.locator('.graph-tools').getByRole('status')).toContainText('Showing 5 of 5 children for Gastroenteritis or colitis of infectious origin');
 });
 
 test('the graph offers more related codes through its visible More control', async ({ page }) => {
   await openReady(page, '/graph/2063870164');
   const more = page.getByRole('link', { name: /^Show more: \+\d+ more/ });
   await expect(more).toBeVisible();
-  const before = await more.getAttribute('aria-label');
+  const status = page.locator('.graph-tools').getByRole('status');
+  await expect(status).toContainText('Showing 24 of 299 children for Other local antifungal, anti-infective and anti-inflammatory drugs');
   await more.click();
-  await expect(page.getByRole('link', { name: /^Show more: \+\d+ more/ })).not.toHaveAccessibleName(before ?? '');
+  await expect(status).toContainText('Showing 48 of 299 children for Other local antifungal, anti-infective and anti-inflammatory drugs');
+  await expect(page.getByRole('link', { name: /^Show more: \+\d+ more/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Fit graph to view' })).toBeEnabled();
 });

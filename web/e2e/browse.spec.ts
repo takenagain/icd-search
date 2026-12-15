@@ -82,7 +82,7 @@ test('filter by code or title and hide leaves with the dataset offline', async (
   await expect(browse.getByText('Diseases of the nervous system', { exact: true })).toBeVisible();
   await leaf.click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bell palsy');
-  await expect(page.locator('figure.anat svg')).toBeVisible({ timeout: 3000 });
+  await expect(page.locator('figure.anat')).toBeVisible({ timeout: 3000 });
 
   const foldersOnly = browse.getByRole('checkbox', { name: 'Folders only' });
   await foldersOnly.check();

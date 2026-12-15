@@ -1,153 +1,126 @@
 # Local Kubernetes and full-UI acceptance
 
-Icdex runs as its production-shaped single static-web-server image in the externally managed,
-retained `kind-selfhosted-dev` cluster. The shared platform owner builds the image from this exact
-checkout with `docker/Dockerfile`, deploys the bundled catalog revisions, and supplies the private
-candidate receipt and per-run browser lease. Icdex owns no cluster, namespace, app server, Compose
-stack, or application volume.
+Icdex is intended to use its production-shaped, stateless static-web-server image in the retained
+shared Kubernetes lanes. The platform owner controls cluster, namespaces, ingress, TLS, image build
+and deployment, and browser leases. Icdex owns no cluster, namespace, app server, Compose stack, or
+application volume.
 
-## Stable lanes
+## Planned lanes
 
-| Lane | URL | Use |
+| Namespace | Planned origin | Intended use |
 |---|---|---|
-| Manual | `https://icdex.localhost:18443` | Owner's persistent browser profile and manual testing |
-| UI candidate | `https://icdex-ui.localhost:18443` | Playwright full-UI run against one exact, leased image |
-| Optional override | `https://icdex-dev.localhost:18443` | Isolated filtered local source override, only when separately admitted by the platform owner |
+| `icdex-manual` | `https://icdex.localhost:18443` | Owner's persistent browser profile and manual testing |
+| `icdex-ui` | `https://icdex-ui.localhost:18443` | Exact-image full-UI candidate acceptance |
+| `icdex-dev-override` | No origin admitted | Reserved for a separately admitted isolated source override |
 
-Keep ordinary browser TLS verification enabled and trust the locally managed CA in the browser
-profile. Do not use an HTTP or localhost development-server fallback. The manual lane's browser
-storage remains at its stable origin. Candidate runs use their own Playwright contexts and keep
-their reports/traces in a private per-run output directory.
+These names and origins describe the intended contract. The shared platform has not admitted either
+Icdex lane, ingress, TLS endpoint, or an Icdex producer. Do not treat the planned URLs as available.
+Public WHO and IARC destinations, including `icd.who.int` and
+`tumourclassification.iarc.who.int`, are outside the local loopback browser contract. Acceptance may
+verify visible link destinations and local WHO cross-references; it does not navigate to external
+sites or claim public DNS, TLS, or egress coverage.
 
 ## Commands
 
 ```sh
-make build          # source build and generated static site; not local acceptance
-make test-rust      # supplementary Rust unit/ranking checks
-make e2e-list       # list the fixed required inventory; no browser or server starts
-make local-ui-test  # exact-image UI run; requires the private current runtime receipt and lease
-make test           # Rust checks plus the guarded local UI run
+make build                         # source build and generated static site; not acceptance
+make test-rust                     # supplementary Rust unit/ranking checks
+make e2e-list                      # list the required inventory; no browser or server starts
+make local-ui-test                 # guarded exact-image UI run; currently blocked on platform evidence
+cd web && npm run test:e2e:screenshots  # optional diagnostic against a running 127.0.0.1:4173 preview
 ```
 
-`make test-e2e` and `cd web && npm run test:e2e` are aliases for the same guarded local acceptance.
-They attach only to the candidate URL above. They do not start or stop the retained app, cluster,
-namespace, or storage. A missing, expired, dirty, mismatched, or unsafe receipt fails closed before
-Playwright starts.
+`make test-e2e`, `make local-ui-test`, and `cd web && npm run test:e2e` explicitly select local
+acceptance regardless of inherited `E2E_MODE`. They never start or stop the retained app, cluster,
+namespace, or storage. The runner currently stops before Playwright because the shared platform has
+no admitted Icdex runtime-evidence producer or agreed consumer interface. A hosted diagnostic,
+source listing, screenshot, Rust test, or hand-authored receipt cannot satisfy that gate.
 
-Install dependencies before entering the host browser lease: `cd web && npm ci`, then install
-Chromium once if the Playwright-managed browser is absent: `cd web && npx playwright install chromium`.
+Install dependencies before requesting a browser lease: `cd web && npm ci`, then install the
+Playwright-managed Chromium browser: `cd web && npx playwright install chromium`. After `make build`,
+start the preview with `make serve` before screenshot diagnostics at `http://127.0.0.1:4173`; they store browser
+artifacts and temporary files under the owner-only directory printed by the command in
+`~/.local/share/icd-search/ui-runs/`. Screenshot output is not browser-pass evidence.
 
-Local acceptance requires a trusted Playwright Chromium, the exact source commit and tree, the
-candidate image digest and deployed image digest, the shipped ICD/catalog identity, and a current
-browser lease issued for the run. The platform's owner-only receipt is expected at
-`~/.local/share/selfhosted-k8s/evidence/icdex-ui-active.json` (or an owner-only path below that
-state root via `ICDEX_UI_RECEIPT`). Its schema is version 1 and includes:
+## Required platform evidence contract
 
-```json
-{
-  "schema": 1,
-  "app": "icd-search",
-  "lane": "ui",
-  "namespace": "icdex-ui",
-  "base_url": "https://icdex-ui.localhost:18443",
-  "source_sha": "<full commit sha>",
-  "source_tree_sha": "<git tree sha>",
-  "image_source_sha": "<full commit sha>",
-  "image_source_tree_sha": "<git tree sha>",
-  "image_ref": "<local Icdex image reference>",
-  "image_manifest_digest": "sha256:<immutable OCI manifest digest>",
-  "image_config_digest": "sha256:<immutable image config digest>",
-  "deployed_config_digest": "sha256:<same config digest from the running Pod imageID>",
-  "dataset_source_sha256": "<SHA-256 of data/icd11-mms-2026-01/dataset.json>",
-  "catalog_source_sha256": "<SHA-256 of data/catalogs/catalogs.json>",
-  "catalog_data_sha256": "<SHA-256 of ordered catalog id and verified content checksums>",
-  "lease": {
-    "id": "<shared lease id>",
-    "file": "/home/<owner>/.local/share/selfhosted-k8s/leases/icdex-ui.json",
-    "run_id": "<unique run id>",
-    "owner_uid": 1000,
-    "acquired_at": "<RFC 3339 timestamp>",
-    "expires_at": "<RFC 3339 timestamp>",
-    "released": false
-  }
-}
-```
+The previous version-1 receipt example and checks for matching config digest strings are not an
+accepted contract and have been removed. The source consumer fails closed with an explicit
+“producer unavailable” result. The shared owner and acceptance reviewer must align the producer
+interface before the consumer can read runtime evidence; this document does not finalize that
+schema.
 
-The receipt file must be mode `0600`; its state/evidence directories must be owned by the current
-user and mode `0700`. The receipt's `run_id` names the output directory. The runner refuses to reuse
-an existing run directory. `candidate.json`, Playwright traces, and the final `results.json` are
-stored only in `~/.local/share/icd-search/ui-runs/<run_id>/`.
+The agreed producer must supply freshly verified, invocation-bound evidence at both preflight and
+completion. At minimum, it must bind:
 
-The manifest digest identifies the built immutable image. The config digest is recorded separately
-because the running Pod's `imageID` reports the config digest; preflight compares that matching
-digest namespace and does not compare an OCI manifest digest to a config digest.
+- The exact source commit/tree and immutable source/build archive, including generated `dist/` and
+  `docker/sws.toml` identity, to the OCI reference, manifest, and config chain.
+- The serving Pod's actual raw `imageID` and the identity kind returned by the runtime, resolved to
+  the exact loaded manifest/config chain. Do not assume `imageID` is always a config digest.
+- Ready workload identity, render identity, service/endpoints, ingress and visible origin, packaged
+  ICD/catalog identities, and explicit no-override state.
+- Fresh observation times at both run boundaries, with the same candidate and lane lock held between
+  them. Deployment and any override must serialize under that same lane lease.
+- One invocation-bound host/lane lease identity, acquisition time and deadline. Evidence must prove
+  the current process start identity and actual lock ownership, not only an inherited environment
+  flag or a live PID. The same lease and owner-only file custody must be verified before and after.
 
-Run acceptance through the shared platform's browser resource lease so its host budget lock remains
-held for the entire Playwright process:
+The consumer is being repaired to require a canonical, non-symlink private path walk; securely
+opened bytes must be the same bytes parsed and hashed; evidence ownership, type, mode, and identity
+must be rechecked at completion. Browser temporary files, traces, output, and results belong inside
+the private per-run directory. The runner prepares to execute a reviewed immutable source archive
+with controlled Git configuration, explicit untracked-file checks, and rejection of
+assume-unchanged/skip-worktree index entries. These source-side checks cannot replace the missing
+platform attestations, and no browser run can start before the producer adapter is admitted.
 
-```sh
-/path/to/selfhosted-k8s/scripts/local/lease browser -- make local-ui-test
-```
-
-Before Playwright starts, the app runner checks the live `state/host-heavy.json` browser lease and
-the referenced active `state/leases/icdex-ui.json` record. It checks both again when the full
-inventory finishes; a changed, released, foreign-owned, or expired lease makes the run fail.
-
-The shared platform implementation currently does not publish an Icdex UI receipt, Icdex-specific
-build/deploy command, or retained per-lane UI lease record. Until it supplies this schema with live
-Pod/image evidence and an active browser lease, local UI acceptance remains blocked. Do not create a
-receipt by hand or treat a hosted diagnostic as a substitute.
+Until the producer and lane are admitted, do not construct receipts by hand, run `kubectl`, or treat
+source-side state as deployment proof. No live Icdex receipt, lease, runtime endpoint, or browser
+result is recorded by this source repair.
 
 ## Required browser inventory
 
-`web/e2e/acceptance-inventory.json` is the fixed 24-scenario inventory. It covers first-visit setup
-and clear/reload behavior, search ranking/typeahead/pagination/deep links, chapter browse/filter and
-sidebar interactions, code descriptions/related entries/previews/anatomy, downloadable and imported
-catalogs with cross-references, accessible graph navigation/expansion, and mobile layout/navigation.
-The local reporter requires every listed scenario to complete exactly once and pass with no skipped,
-retried, or incomplete case. Screenshot generation remains an optional visual artifact task and is
-not included in the acceptance inventory.
+`web/e2e/acceptance-inventory.json` fixes 24 required desktop/mobile scenarios. They cover visible
+setup and clear/reload workflows, search and navigation, chapter browsing, code pages and previews,
+catalog install/import and local cross-references, graph navigation and expansion, and mobile
+navigation/layout. The local reporter requires each case exactly once, passed with no retry, skip,
+or incomplete result. The screenshot project is excluded from these 24 cases.
 
 ## Former checks and current coverage
 
-| Area | Previous checks | Required local UI coverage now |
-|---|---|---|
-| Setup | Seven tests included synthetic progress, IndexedDB inspection, network failure/retry, checksum corruption, quota override, release spoofing, and About/clear data. | Two visible workflows: first visit through setup steps to search; reload, About/version/licensing, clear data, and setup again. The four synthetic failure/update cases are documented below as unaccepted. |
-| Search | Six scenarios, including a server status assertion on an unknown path. | Same ranking, suggestion, typo, submit, pagination, and deep-link actions; unknown paths assert the rendered “Page not found” screen rather than the HTTP response. |
-| Browse | Four desktop chapter/sidebar/filter scenarios. | Same four visible workflows; normal locator scrolling replaces script-driven scrolling. Offline browse is driven by browser connectivity state and asserted through visible entries. |
-| Code | Four descriptions, previews, related-code, and anatomy scenarios. | Same four flows; anatomy behavior is asserted through its visible caption, not SVG classes or data attributes. |
-| Catalogs | Three download/cross-reference/import scenarios plus request-count observation. | Same three visible flows; downloads are confirmed by the Catalogs page, imported ICD-O-4 uses the visible file picker, and WHO links are followed in the UI. The shipped catalog payload is tracked by the candidate receipt. |
-| Graph | Three tests inspected SVG edge/node classes, internal keys, and rendered node counts. | Three scenarios use accessible graph labels and links, visible legend text, keyboard activation, navigation, and the visible “Show more” control. The rendered presence of each individual SVG edge type is not independently asserted. |
-| Mobile | Two scenarios used `page.evaluate` to read document scroll width. | Two scenarios cover search/code and chapter navigation; visible main-content bounds are compared with the device viewport using Playwright geometry. |
-| Cross-cutting browser diagnostics | A fixture failed tests on browser console errors, page exceptions, and CSP violation messages. | Those side-channel assertions were removed to keep acceptance assertions on the visible UI. Console/CSP absence is not certified by the required browser inventory. |
-
-| Former browser check | Current status |
+| Area | Current UI assertions and limits |
 |---|---|
-| Setup progress forced by delayed shard routes and progress captured through injected script | Removed. UI setup steps and successful arrival at search are asserted; synthetic delay and progress sampling were not user actions. |
-| IndexedDB shard/meta/index inspection | Removed. Search UI readiness and the visible About/version screen are used instead. Storage internals are not acceptance evidence. |
-| Failed shard, retry/resume, and reuse-count assertions via route interception/request observation | Unaccepted. The app has no user-visible network-failure control, so no failure is injected. |
-| Corrupted shard and checksum error via route mutation | Unaccepted. Static asset corruption cannot be produced through the product UI. |
-| Browser quota override through DevTools CDP | Unaccepted. The UI has no storage quota control. |
-| New dataset update via a mocked manifest | Unaccepted. A real release transition needs a second exact image/catalog receipt and a retained browser profile across candidate rollout; no manifest is fabricated. |
-| Search, browse, code, catalog and mobile flows | Retained as visible UI actions/assertions. Catalog install, import and cross-reference behavior use the product's normal controls and bundled revisions. |
-| Graph hierarchy/edge/node counts and data-key assertions | Replaced by accessible graph labels, visible edge-style legend, rendered code links, keyboard activation and the visible “Show more” control. No hidden graph implementation state is inspected. |
-| Mobile scroll-width read through `page.evaluate` | Replaced by Playwright's visible main-content bounds against the configured device viewport. |
+| Setup | Two visible workflows cover first visit through setup labels to search, then reload, About/version/licensing, clear data, and setup again. Individual download transitions and progress values are unverified. |
+| Search | Ranking, suggestions, typo search, submission, pagination, deep links, and the rendered unknown-route page are asserted. HTTP status and request counts are not. |
+| Browse | The required desktop workflows use rendered chapter/filter controls; offline browse is exercised through browser connectivity and visible results. |
+| Code | Definitions, related entries, and previews use visible text and controls. The anatomy figure's caption and accessible image label name the intended region; actual rendered highlight geometry/color is not independently verified. |
+| Catalogs | Installs and imports use normal UI controls, followed by visible local search and cross-reference outcomes. WHO/IARC external links are checked as visible hrefs; external navigation is unaccepted. |
+| Graph | Accessible labels and links, visible legend, navigation, keyboard `E` expansion of a focused neighbor, and pagination through the visible More control are asserted. No hidden SVG state or individual edge rendering is inspected. |
+| Mobile | Main content plus the opened chapter panel, filter, checkbox, and matching link are checked against the viewport. Whole-document horizontal scrolling remains unaccepted. |
+| Cross-cutting | Console/CSP absence, IndexedDB state, HTTP status, catalog request counts, and backend/network payloads are not acceptance assertions. |
 
-The hosted CI jobs run the same browser-visible scenarios as **hosted UI diagnostics** against the
-built static site and container. They remain distinct from local acceptance: their output does not
-attest the retained Kubernetes image, local TLS, catalog receipt, restart, or shared browser lease.
-The container diagnostic remains inside the existing image job, which still gates publication.
+The following remain unaccepted because the product has no corresponding user-visible control or
+because the required evidence is not yet available:
 
-Historical hosted checks and any prior 29-browser result remain historical only. No local candidate
-URL, image, lease, restart, or browser result is recorded until the shared platform provides and
-validates the actual runtime receipt.
+- Synthetic setup delays/progress capture, interrupted shard retry/resume/reuse, corrupt checksum
+  errors, forced quota behavior, and manifest-spoofed updates.
+- IndexedDB integrity and persistence across browser quit/reopen or a same-node workload restart.
+  Reload and visible About/search behavior do not establish those outcomes.
+- A real second image with a different ICD dataset identity, profile retention across that rollout,
+  the visible update prompt, and update/recovery behavior.
+- Rendered anatomy highlight accuracy, whole-document mobile overflow, individual graph edge kinds,
+  and external WHO/IARC site navigation.
+- Public egress, DNS/TLS, browser console/CSP absence, and infrastructure health probes as user-facing
+  acceptance results.
 
-## Delivery history
+## Hosted diagnostics and delivery history
 
-This source continues from `c5f705541e30b544428962280ac2a0213f252a10`, the exact open PR #6 head
-carrying the estate static-web-server runtime pin. Preserve that commit and its three historical
-hosted checks; this issue adds harness/docs scope without changing the Docker runtime pin or
-application/catalog behavior. Any later issue-closing PR requires exact-final-head local full-UI
-acceptance and independent review, must say `Closes #7`, and must identify the existing PR #6 and
-the preserved runtime-pin scope. No push, PR, merge, image publication, or settings change is
-authorized as part of this local source task.
+The hosted CI jobs remain UI diagnostics against the built site and container. Their outputs do not
+attest either retained lane, local TLS, image/catalog provenance, a browser lease, restart/profile
+persistence, or a release transition. The site job keeps the existing `Build site and e2e` check name
+and uploads its HTML report under `web/test-results/hosted-diagnostics/playwright-report`.
+
+This source continues from `c5f705541e30b544428962280ac2a0213f252a10`, the runtime-pin parent for open
+PR #6. Preserve the static-web-server digest and shipped catalog revisions. Any eventual issue-closing
+PR needs a reviewed immutable final candidate and exact-candidate full-UI, restart/profile, and
+second-image evidence; it must say `Closes #7` and identify the preserved PR #6 runtime-pin scope.
+No issue closure or PR is claimed by this source repair.

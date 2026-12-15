@@ -1,10 +1,10 @@
-// Regenerates docs/screenshots/*.png (not a pass/fail test): npx playwright test --project=screenshots
+// Optional visual diagnostics only. The named script stores files in its owner-only per-run directory.
 import { test, openReady, search } from './fixtures';
 import { devices } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 
-const dir = '../docs/screenshots';
-mkdirSync(dir, { recursive: true });
+const dir = process.env.E2E_OUTPUT_DIR ?? 'test-results/screenshots';
+mkdirSync(dir, { recursive: true, mode: 0o700 });
 
 test('desktop screenshots', async ({ page }) => {
   await page.goto('/');
@@ -30,7 +30,7 @@ test('desktop screenshots', async ({ page }) => {
   await page.screenshot({ path: `${dir}/chapter-browser.png` });
 
   await page.goto('/code/XA6H07');
-  await page.locator('figure.anat svg').waitFor();
+  await page.getByRole('img', { name: /Diagram of the human body/ }).waitFor();
   await page.screenshot({ path: `${dir}/code-anatomy.png`, fullPage: true });
   await page.goto('/code/8B88');
   await page.locator('section[data-section="children"]').getByRole('link', { name: /Hemifacial spasm/ }).hover();
@@ -57,7 +57,7 @@ test('desktop screenshots', async ({ page }) => {
 });
 
 test('dark mode and mobile screenshots', async ({ browser }) => {
-  const ctx = await browser.newContext({ ...devices['Pixel 7'], colorScheme: 'dark', baseURL: 'http://127.0.0.1:4173' });
+  const ctx = await browser.newContext({ ...devices['Pixel 7'], colorScheme: 'dark', baseURL: process.env.E2E_BASE_URL });
   const page = await ctx.newPage();
   await openReady(page);
   await page.screenshot({ path: `${dir}/mobile-home-dark.png` });

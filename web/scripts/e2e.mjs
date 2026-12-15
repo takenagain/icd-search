@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 
 const webDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const playwrightCli = resolve(webDir, 'node_modules/.bin/playwright');
-const mode = process.env.E2E_MODE ?? 'local-acceptance';
+const mode = process.env.E2E_MODE;
 const listOnly = process.argv.slice(2);
 if (listOnly.length && !(mode === 'hosted-diagnostic' && listOnly.length === 1 && listOnly[0] === '--list')) {
   console.error('e2e: arbitrary Playwright filters and options are disabled; use the fixed scenario inventory');

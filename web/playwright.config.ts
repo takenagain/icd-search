@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import { resolve } from 'node:path';
 
-const mode = process.env.E2E_MODE ?? 'local-acceptance';
+const mode = process.env.E2E_MODE;
 const local = mode === 'local-acceptance';
 const hostedDiagnostic = mode === 'hosted-diagnostic';
 if (!local && !hostedDiagnostic) throw new Error(`Unsupported E2E_MODE: ${mode}`);
@@ -14,8 +14,10 @@ if (hostedDiagnostic && !/^http:\/\/127\.0\.0\.1:(4173|8080)$/.test(baseURL)) {
 }
 const outputDir = local
   ? process.env.E2E_OUTPUT_DIR
-  : resolve('test-results/hosted-diagnostics');
+  : resolve(process.env.E2E_OUTPUT_DIR ?? 'test-results/hosted-diagnostics');
 if (local && !outputDir) throw new Error('Run `npm run test:e2e` to create private per-run output and check the shared lease');
+const artifactRoot = outputDir ?? resolve('test-results/hosted-diagnostics');
+const htmlReportDir = process.env.E2E_HTML_REPORT_DIR ?? resolve('playwright-report');
 
 export default defineConfig({
   testDir: 'e2e',
@@ -23,12 +25,12 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   fullyParallel: true,
   forbidOnly: true,
-  workers: 2,
+  workers: local ? 1 : 2,
   retries: 0,
-  outputDir,
+  outputDir: artifactRoot,
   reporter: local
     ? [['list'], [resolve('e2e/local-acceptance-reporter.mjs')]]
-    : [['list']],
+    : [['list'], ['html', { outputFolder: htmlReportDir, open: 'never' }]],
   use: { baseURL, trace: 'retain-on-failure' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: /(mobile|screenshots)\.spec\.ts/ },

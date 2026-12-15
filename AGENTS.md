@@ -2,9 +2,10 @@
 
 ## Default development and acceptance
 
-- Use the externally managed retained local Kubernetes lanes. The owner manual URL is
-  `https://icdex.localhost:18443`; exact-candidate full-UI acceptance uses
-  `https://icdex-ui.localhost:18443`.
+- Use the externally managed retained local Kubernetes lanes after the shared owner admits them.
+  The planned manual URL is `https://icdex.localhost:18443`; exact-candidate full-UI acceptance is
+  planned for `https://icdex-ui.localhost:18443`. Do not treat either Icdex lane as admitted until
+  the shared owner confirms it.
 - The app is one stateless `docker/Dockerfile` image. Its ordinary bundled ICD and catalog data are
   product data; do not add application PVCs or seeded catalog fixtures.
 - `make test-e2e`, `make local-ui-test`, and `npm run test:e2e` are guarded local full-UI acceptance.

@@ -1,5 +1,9 @@
-import { createHash } from 'node:crypto';
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { userInfo } from 'node:os';
+import { realpathSync } from 'node:fs';
+import { assertSafePath, openPrivateFile, verifyOpenFile, closePrivateFile } from '../scripts/local-acceptance-custody.mjs';
+import { readRuntimeEvidenceBoundary } from '../scripts/runtime-evidence-producer.mjs';
 
 export default class LocalAcceptanceReporter {
   constructor() {
@@ -37,41 +41,63 @@ export default class LocalAcceptanceReporter {
 
     const outputFile = process.env.E2E_RESULTS_FILE;
     const candidateFile = process.env.E2E_CANDIDATE_FILE;
+    const home = realpathSync(userInfo().homedir);
+    const outputRoot = join(home, '.local/share/icd-search/ui-runs');
+    let candidateRecord;
+    let candidate;
     if (!outputFile || !candidateFile) this.configurationErrors.push('private candidate/result output paths are missing');
     if (outputFile && candidateFile) {
-      try {
-        const candidate = JSON.parse(readFileSync(candidateFile, 'utf8'));
-        const receiptBytes = readFileSync(candidate.receipt_path);
-        const currentReceiptSha = createHash('sha256').update(receiptBytes).digest('hex');
-        if (currentReceiptSha !== candidate.receipt_sha256) this.configurationErrors.push('runtime image/source receipt changed during the browser run');
-        const currentReceipt = JSON.parse(receiptBytes.toString('utf8'));
-        if (currentReceipt.image_manifest_digest !== candidate.image_manifest_digest || currentReceipt.image_config_digest !== candidate.image_config_digest || currentReceipt.lease?.id !== candidate.lease_id || currentReceipt.lease?.run_id !== candidate.run_id) {
-          this.configurationErrors.push('runtime receipt no longer identifies the browser-run candidate and lease');
-        }
-        const laneLease = JSON.parse(readFileSync(candidate.lease_file, 'utf8'));
-        if (laneLease.id !== candidate.lease_id || laneLease.run_id !== candidate.run_id || laneLease.owner_uid !== process.getuid()) {
-          this.configurationErrors.push('shared lane lease changed during the browser run');
-        }
-        if (laneLease.released !== false || !Number.isFinite(Date.parse(laneLease.expires_at)) || Date.parse(laneLease.expires_at) <= Date.now()) {
-          this.configurationErrors.push('shared lane lease was released or expired before browser completion');
-        }
-        const hostLease = JSON.parse(readFileSync(candidate.host_lease_file, 'utf8'));
-        if (hostLease.class !== 'browser' || hostLease.pid !== candidate.host_lease_pid) this.configurationErrors.push('shared host browser lease changed during the browser run');
-        process.kill(Number(hostLease.pid), 0);
-      } catch (error) {
-        this.configurationErrors.push(`shared lease could not be rechecked at completion (${error.message})`);
+      if (dirname(candidateFile) !== dirname(outputFile) || dirname(dirname(candidateFile)) !== outputRoot) {
+        this.configurationErrors.push('candidate and result files must share one owner-only ui-runs directory');
       }
-      const report = {
-        schema: 1,
-        acceptance: 'local-full-ui',
-        candidate: JSON.parse(readFileSync(candidateFile, 'utf8')),
-        status: this.configurationErrors.length ? 'failed' : 'passed',
-        required: this.expected.length,
-        tests: this.tests.sort((a, b) => a.scenario.localeCompare(b.scenario)),
-        errors: this.configurationErrors,
-      };
-      writeFileSync(outputFile, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
-      chmodSync(outputFile, 0o600);
+      try {
+        candidateRecord = openPrivateFile(candidateFile, {
+          trustedRoot: home,
+          label: 'candidate metadata',
+          finalMode: 0o600,
+          privateDirectories: [dirname(dirname(outputFile)), dirname(candidateFile)],
+        });
+        candidate = JSON.parse(candidateRecord.bytes.toString('utf8'));
+        for (const directory of [candidate.output_dir, candidate.temporary_dir]) {
+          assertSafePath(directory, {
+            trustedRoot: home,
+            label: 'per-run browser directory',
+            finalType: 'directory',
+            privateDirectories: [outputRoot, dirname(candidateFile), directory],
+          });
+        }
+        readRuntimeEvidenceBoundary('completion');
+      } catch (error) {
+        this.configurationErrors.push(`runtime evidence or candidate custody could not be verified at completion (${error.message})`);
+      }
+      try {
+        if (candidateRecord) verifyOpenFile(candidateRecord, {
+          trustedRoot: home,
+          label: 'candidate metadata',
+          finalMode: 0o600,
+          privateDirectories: [dirname(dirname(outputFile)), dirname(candidateFile)],
+        });
+        assertSafePath(dirname(outputFile), {
+          trustedRoot: home,
+          label: 'per-run result directory',
+          finalType: 'directory',
+          privateDirectories: [dirname(dirname(outputFile)), dirname(outputFile)],
+        });
+        const report = {
+          schema: 1,
+          acceptance: 'local-full-ui',
+          candidate,
+          status: this.configurationErrors.length ? 'failed' : 'passed',
+          required: this.expected.length,
+          tests: this.tests.sort((a, b) => a.scenario.localeCompare(b.scenario)),
+          errors: this.configurationErrors,
+        };
+        writeFileSync(outputFile, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+        chmodSync(outputFile, 0o600);
+      } catch (error) {
+        this.configurationErrors.push(`private result custody could not be verified (${error.message})`);
+      }
+      if (candidateRecord) closePrivateFile(candidateRecord);
     }
     for (const error of this.configurationErrors) console.error(`local UI acceptance gate: ${error}`);
     return this.configurationErrors.length ? { status: 'failed' } : undefined;

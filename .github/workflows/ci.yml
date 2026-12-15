@@ -28,7 +28,7 @@ jobs:
         run: cargo test --locked -p icd-search
 
   site:
-    name: Build site and hosted UI diagnostics
+    name: Build site and e2e
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -10,6 +10,15 @@ async function expectMainFits(page: import('@playwright/test').Page) {
   expect(box!.x + box!.width).toBeLessThanOrEqual(width);
 }
 
+async function expectVisibleFits(page: import('@playwright/test').Page, locator: import('@playwright/test').Locator) {
+  await expect(locator).toBeVisible();
+  const box = await locator.boundingBox();
+  const width = page.viewportSize()!.width;
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+}
+
 test('mobile: home, results and code pages keep main content within the viewport', async ({ page }) => {
   await openReady(page);
   await expectMainFits(page);
@@ -30,7 +39,12 @@ test('mobile: the chapter browser folds away and fits the screen when opened', a
   await toggle.click();
   await expect(filter).toBeVisible();
   await filter.fill('respiratory');
-  await expect(page.getByRole('link', { name: /12 Diseases of the respiratory system/ })).toBeVisible();
+  const match = page.getByRole('link', { name: /12 Diseases of the respiratory system/ });
+  await expect(match).toBeVisible();
+  await expectVisibleFits(page, page.getByRole('complementary', { name: 'Browse ICD-11' }));
+  await expectVisibleFits(page, filter);
+  await expectVisibleFits(page, page.getByRole('checkbox', { name: 'Folders only' }));
+  await expectVisibleFits(page, match);
   await expectMainFits(page);
   await toggle.click();
   await expect(filter).toBeHidden();

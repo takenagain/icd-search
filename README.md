@@ -58,19 +58,19 @@ Install web tooling once with `cd web && npm ci`; install the managed Chromium b
 make build        # everything, from the committed dataset in data/ → ./dist  (≈ 20 s)
 make test-rust    # Rust unit and ranking checks (real dataset)
 make e2e-list      # list the required full-UI browser scenarios without launching a browser
-make local-ui-test # Playwright against the retained exact-image Kubernetes candidate
+make local-ui-test # guarded exact-image acceptance; currently blocked on the shared evidence producer
 make test          # Rust checks plus guarded local full-UI acceptance
 make serve         # optional source preview at http://127.0.0.1:4173; not acceptance
+cd web && npm run test:e2e:screenshots # optional private visual diagnostics against the running preview
 make image        # runtime image, see docs/DEPLOY.md
 ```
 
-Local acceptance requires the externally managed `icdex-ui` lane at
-`https://icdex-ui.localhost:18443`, a trusted Chromium browser, and a current owner-only receipt tying
-the clean source commit/tree, built and deployed image digest, bundled catalogs and active per-run
-browser lease together. It never starts or tears down a server, container, namespace, volume, or
-cluster. The owner's retained manual URL is `https://icdex.localhost:18443`. See
-[local Kubernetes and full-UI acceptance](docs/local-kubernetes.md) for the exact receipt contract,
-coverage inventory, and current prerequisites.
+The intended manual and candidate origins are `https://icdex.localhost:18443` and
+`https://icdex-ui.localhost:18443`; neither Icdex lane is currently admitted by the shared platform.
+Local acceptance is guarded and currently stops because the shared owner has not supplied an agreed
+runtime-evidence producer interface. It never starts or tears down a server, container, namespace,
+volume, or cluster. See [local Kubernetes and full-UI acceptance](docs/local-kubernetes.md) for the
+pending platform contract, inventory, and current limits.
 
 `make test-e2e` and `cd web && npm run test:e2e` use the same guarded local acceptance gate.
 `npm run test:e2e:hosted-diagnostic` is reserved for CI's UI diagnostics against the built site and

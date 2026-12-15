@@ -1,164 +1,213 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, chmodSync, readdirSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readRuntimeEvidenceBoundary } from './runtime-evidence-producer.mjs';
+import { createPrivateDirectory, openPrivateFile, verifyOpenFile, closePrivateFile } from './local-acceptance-custody.mjs';
 
 const webDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(webDir, '..');
-const home = resolve(homedir());
-const rawStateRoot = process.env.SELFHOSTED_K8S_HOME ?? join(home, '.local/share/selfhosted-k8s');
-const stateRoot = resolve(rawStateRoot);
-const receiptPath = resolve(process.env.ICDEX_UI_RECEIPT ?? join(stateRoot, 'evidence/icdex-ui-active.json'));
+const accountHome = realpathSync(userInfo().homedir);
+if (process.env.HOME) {
+  try {
+    if (realpathSync(process.env.HOME) !== accountHome) fail('HOME cannot redirect private acceptance evidence away from the current account home');
+  } catch {
+    fail('HOME does not resolve to the current account home');
+  }
+}
+const home = accountHome;
 const outputRoot = join(home, '.local/share/icd-search/ui-runs');
 const baseURL = 'https://icdex-ui.localhost:18443';
-const playwrightCli = join(webDir, 'node_modules/.bin/playwright');
+const playwrightConfig = 'playwright.config.ts';
+const uid = process.getuid?.();
+const cleanPath = '/usr/local/bin:/usr/bin:/bin';
+const gitEnv = {
+  PATH: cleanPath,
+  HOME: home,
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_ATTR_NOSYSTEM: '1',
+  GIT_OPTIONAL_LOCKS: '0',
+  GIT_TERMINAL_PROMPT: '0',
+};
 
 function fail(message) {
   console.error(`local UI acceptance: BLOCKED: ${message}`);
   process.exit(2);
 }
 
-function runGit(args) {
-  const result = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
-  if (result.status !== 0) fail(`git ${args.join(' ')} failed: ${result.stderr.trim()}`);
-  return result.stdout.trim();
+function hash(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
 }
 
-function sha256(path) {
-  return createHash('sha256').update(readFileSync(path)).digest('hex');
-}
-
-function assertPrivateOwned(path, expectedMode, label) {
-  const st = lstatSync(path);
-  if (st.isSymbolicLink() || !st.isFile() && !st.isDirectory()) fail(`${label} must be a regular file/directory, not a symlink`);
-  if (st.uid !== process.getuid()) fail(`${label} is not owned by uid ${process.getuid()}`);
-  if ((st.mode & 0o777) !== expectedMode) fail(`${label} mode must be ${expectedMode.toString(8)}`);
-}
-
-function below(base, candidate) {
-  const rel = relative(base, candidate);
-  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
-}
-
-if (process.platform !== 'linux' || typeof process.getuid !== 'function') fail('owner-only local receipts require the Linux shared runner');
-if (!existsSync(playwrightCli)) fail('Playwright is not installed; run `cd web && npm ci` before requesting a browser lease');
-if (process.env.LOCAL_HOST_LEASE_LOCKED !== '1') fail('run through the shared platform browser lease wrapper (`scripts/local/lease browser -- ...`)');
-if (!isAbsolute(rawStateRoot) || !below(home, stateRoot)) fail('shared state root must be an absolute path under the current user home');
-if (process.env.E2E_BASE_URL && process.env.E2E_BASE_URL !== baseURL) fail(`candidate URL is fixed at ${baseURL}`);
-if (runGit(['status', '--porcelain']).length) fail('source checkout is dirty; build and receipt must describe a clean commit');
-const sourceSha = runGit(['rev-parse', 'HEAD']);
-const sourceTree = runGit(['rev-parse', 'HEAD^{tree}']);
-
-const resolvedState = resolve(stateRoot);
-const resolvedReceipt = resolve(receiptPath);
-if (!below(resolvedState, resolvedReceipt) || !resolvedReceipt.startsWith(`${resolvedState}${sep}`)) {
-  fail('runtime receipt must live under the private shared state root');
-}
-try {
-  assertPrivateOwned(resolvedState, 0o700, 'shared state root');
-  assertPrivateOwned(dirname(resolvedReceipt), 0o700, 'receipt directory');
-  assertPrivateOwned(resolvedReceipt, 0o600, 'runtime receipt');
-} catch (error) {
-  fail(`runtime receipt unavailable or unsafe (${error.message})`);
-}
-
-let receipt;
-try {
-  receipt = JSON.parse(readFileSync(resolvedReceipt, 'utf8'));
-} catch (error) {
-  fail(`cannot read runtime receipt (${error.message})`);
-}
-const lease = receipt.lease;
-const runId = lease?.run_id;
-if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(runId ?? '')) fail('receipt has no safe per-run lease id');
-if (receipt.schema !== 1 || receipt.app !== 'icd-search' || receipt.lane !== 'ui') fail('receipt is not schema 1 for the icd-search UI lane');
-if (receipt.namespace !== 'icdex-ui' || receipt.base_url !== baseURL) fail('receipt has the wrong namespace or browser URL');
-if (receipt.source_sha !== sourceSha || receipt.source_tree_sha !== sourceTree) fail('receipt source SHA/tree does not match the clean checkout');
-if (receipt.image_source_sha !== sourceSha || receipt.image_source_tree_sha !== sourceTree) fail('image provenance does not match the clean checkout');
-if (!/^sha256:[0-9a-f]{64}$/.test(receipt.image_manifest_digest ?? '') || !/^sha256:[0-9a-f]{64}$/.test(receipt.image_config_digest ?? '') || receipt.deployed_config_digest !== receipt.image_config_digest) {
-  fail('image manifest/config receipt is absent or the deployed pod config digest does not match the built candidate');
-}
-if (typeof receipt.image_ref !== 'string' || !receipt.image_ref.includes('icd-search')) fail('receipt does not identify the Icdex app image');
-if (receipt.dataset_source_sha256 !== sha256(join(repo, 'data/icd11-mms-2026-01/dataset.json'))) fail('bundled ICD dataset identity differs from the receipt');
-if (receipt.catalog_source_sha256 !== sha256(join(repo, 'data/catalogs/catalogs.json'))) fail('catalog index identity differs from the receipt');
-const catalogIndex = JSON.parse(readFileSync(join(repo, 'data/catalogs/catalogs.json'), 'utf8'));
-const catalogContents = catalogIndex.map(({ id, sha256: expected }) => {
-  const actual = sha256(join(repo, `data/catalogs/${id}.ndjson`));
-  if (actual !== expected) fail(`bundled catalog ${id} differs from its source checksum`);
-  return `${id} ${actual}\n`;
-}).join('');
-const catalogDataSha = createHash('sha256').update(catalogContents).digest('hex');
-if (receipt.catalog_data_sha256 !== catalogDataSha) fail('bundled catalog content identity differs from the receipt');
-if (!lease || lease.owner_uid !== process.getuid() || lease.run_id !== runId || lease.released !== false) fail('browser lease owner, run id, or active state is invalid');
-if (typeof lease.id !== 'string' || !lease.id) fail('browser lease id is missing');
-if (!Number.isFinite(Date.parse(lease.expires_at)) || Date.parse(lease.expires_at) <= Date.now()) fail('browser lease is expired or has no valid expiry');
-const hostLeasePath = join(stateRoot, 'state/host-heavy.json');
-const laneLeasePath = resolve(lease.file ?? '');
-let hostLease;
-try {
-  assertPrivateOwned(hostLeasePath, 0o600, 'shared host browser lease');
-  hostLease = JSON.parse(readFileSync(hostLeasePath, 'utf8'));
-  if (hostLease.class !== 'browser' || !Number.isInteger(hostLease.pid)) fail('shared host lock is not a browser lease');
-  process.kill(hostLease.pid, 0);
-  if (!below(join(stateRoot, 'leases'), laneLeasePath) || !laneLeasePath.startsWith(`${join(stateRoot, 'leases')}${sep}`)) fail('lane lease must be an owner-only file below shared state/leases');
-  assertPrivateOwned(join(stateRoot, 'leases'), 0o700, 'shared lane lease directory');
-  assertPrivateOwned(laneLeasePath, 0o600, 'shared lane lease file');
-  const laneLease = JSON.parse(readFileSync(laneLeasePath, 'utf8'));
-  if (laneLease.id !== lease.id || laneLease.run_id !== runId || laneLease.app !== 'icd-search' || laneLease.lane !== 'ui') fail('live shared lane lease does not match the candidate receipt');
-  if (laneLease.owner_uid !== process.getuid() || laneLease.released !== false || !Number.isFinite(Date.parse(laneLease.expires_at)) || Date.parse(laneLease.expires_at) <= Date.now()) fail('live shared lane lease is released, foreign-owned, or expired');
-} catch (error) {
-  fail(`shared browser/lane lease is not verifiable (${error.message})`);
-}
-if (process.env.E2E_RUN_ID && process.env.E2E_RUN_ID !== runId) fail('requested run id does not match the shared browser lease');
-
-try {
-  mkdirSync(outputRoot, { recursive: true, mode: 0o700 });
-  assertPrivateOwned(outputRoot, 0o700, 'per-run output parent');
-  const outputDir = join(outputRoot, runId);
-  mkdirSync(outputDir, { mode: 0o700 });
-  assertPrivateOwned(outputDir, 0o700, 'per-run output directory');
-  const playwrightOutputDir = join(outputDir, 'playwright-output');
-  mkdirSync(playwrightOutputDir, { mode: 0o700 });
-  assertPrivateOwned(playwrightOutputDir, 0o700, 'Playwright output directory');
-  const metadata = {
-    schema: 1,
-    run_id: runId,
-    receipt_path: resolvedReceipt,
-    receipt_sha256: sha256(resolvedReceipt),
-    source_sha: sourceSha,
-    source_tree_sha: sourceTree,
-    image_ref: receipt.image_ref,
-    image_manifest_digest: receipt.image_manifest_digest,
-    image_config_digest: receipt.image_config_digest,
-    dataset_source_sha256: receipt.dataset_source_sha256,
-    catalog_source_sha256: receipt.catalog_source_sha256,
-    catalog_data_sha256: receipt.catalog_data_sha256,
-    namespace: receipt.namespace,
-    base_url: baseURL,
-    lease_id: lease.id,
-    lease_expires_at: lease.expires_at,
-    lease_file: laneLeasePath,
-    host_lease_file: hostLeasePath,
-    host_lease_pid: hostLease.pid,
-  };
-  writeFileSync(join(outputDir, 'candidate.json'), `${JSON.stringify(metadata, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
-  process.env.E2E_MODE = 'local-acceptance';
-  process.env.E2E_BASE_URL = baseURL;
-  process.env.E2E_OUTPUT_DIR = playwrightOutputDir;
-  process.env.E2E_RESULTS_FILE = join(outputDir, 'results.json');
-  process.env.E2E_CANDIDATE_FILE = join(outputDir, 'candidate.json');
-  process.env.E2E_LEASE_FILE = laneLeasePath;
-  process.env.E2E_LEASE_ID = lease.id;
-  process.env.E2E_RUN_ID = runId;
-  console.log(`local UI acceptance: run=${runId} source=${sourceSha} image=${receipt.image_manifest_digest} url=${baseURL}`);
-  const result = spawnSync(playwrightCli, ['test', '--project=desktop', '--project=mobile'], {
-    cwd: webDir,
-    stdio: 'inherit',
-    env: process.env,
+function rejectOverrides() {
+  if (process.env.E2E_MODE !== 'local-acceptance') fail('named local acceptance must set E2E_MODE=local-acceptance');
+  const forbidden = Object.keys(process.env).filter((key) => {
+    if (key === 'E2E_MODE') return false;
+    return /^(E2E_|PW_|PLAYWRIGHT_)/.test(key)
+      || /^(HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY|http_proxy|https_proxy|all_proxy|no_proxy|NODE_OPTIONS|NODE_TLS_REJECT_UNAUTHORIZED|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|CHROMIUM_PATH|PUPPETEER_EXECUTABLE_PATH|LOCAL_HOST_LEASE_LOCKED|SELFHOSTED_K8S_HOME|ICDEX_UI_RECEIPT)$/.test(key);
   });
-  process.exit(result.status ?? 1);
-} catch (error) {
-  fail(`cannot prepare owner-only run output (${error.message})`);
+  if (forbidden.length) fail(`environment overrides are not accepted by local browser acceptance: ${forbidden.sort().join(', ')}`);
 }
+
+function runGit(args) {
+  const result = spawnSync('/usr/bin/git', args, { cwd: repo, encoding: 'utf8', env: gitEnv });
+  if (result.status !== 0) fail(`controlled git ${args.join(' ')} failed: ${(result.stderr ?? '').trim()}`);
+  return result.stdout ?? '';
+}
+
+function assertCleanReviewedTree() {
+  if (realpathSync(repo) !== repo) fail('source repository path is not canonical');
+  const head = runGit(['rev-parse', '--verify', 'HEAD^{commit}']).trim();
+  const tree = runGit(['rev-parse', '--verify', 'HEAD^{tree}']).trim();
+  const status = runGit(['status', '--porcelain=v1', '--untracked-files=all', '--ignored=no', '--no-renames']);
+  if (status.length) fail('source checkout or explicit untracked-file inventory is dirty');
+  const flags = runGit(['ls-files', '-v', '-z']).split('\0').filter(Boolean);
+  if (flags.some((line) => /^[a-zS] /.test(line))) fail('Git index contains assume-unchanged or skip-worktree entries');
+  return { head, tree };
+}
+
+function makeReadOnly(path) {
+  const st = lstatSync(path);
+  if (st.isSymbolicLink()) return;
+  if (st.isDirectory()) {
+    for (const child of readdirSync(path)) makeReadOnly(join(path, child));
+    chmodSync(path, st.mode & 0o555);
+  } else if (st.isFile()) {
+    chmodSync(path, st.mode & 0o555);
+  }
+}
+
+function dependencyTreeSha256(root) {
+  const digest = createHash('sha256');
+  function visit(path) {
+    const st = lstatSync(path);
+    const name = relative(root, path) || '.';
+    if (st.isSymbolicLink()) {
+      const target = readlinkSync(path);
+      const resolvedTarget = resolve(dirname(path), target);
+      const targetRel = relative(root, resolvedTarget);
+      if (isAbsolute(target) || targetRel === '..' || targetRel.startsWith(`..${sep}`) || isAbsolute(targetRel)) fail(`installed dependency symlink escapes its immutable tree: ${name}`);
+      digest.update(`L\0${name}\0${target}\0`);
+    } else if (st.isDirectory()) {
+      digest.update(`D\0${name}\0`);
+      for (const child of readdirSync(path).sort()) visit(join(path, child));
+    } else if (st.isFile()) {
+      digest.update(`F\0${name}\0${st.mode & 0o111}\0`);
+      digest.update(readFileSync(path));
+      digest.update('\0');
+    } else {
+      fail(`installed dependency tree contains a special file: ${name}`);
+    }
+  }
+  visit(root);
+  return digest.digest('hex');
+}
+
+function makeSnapshot(runDir, source) {
+  const archivePath = join(runDir, 'reviewed-source.tar');
+  const archived = spawnSync('/usr/bin/git', ['archive', '--format=tar', '--output', archivePath, source.head], { cwd: repo, env: gitEnv, encoding: 'utf8' });
+  if (archived.status !== 0) fail(`could not create reviewed source archive (${archived.stderr.trim()})`);
+  chmodSync(archivePath, 0o600);
+  const archiveBytes = readFileSync(archivePath);
+  const archiveSha256 = hash(archiveBytes);
+  const snapshotDir = join(runDir, 'reviewed-source');
+  mkdirSync(snapshotDir, { mode: 0o700 });
+  const unpacked = spawnSync('/usr/bin/tar', ['-xf', archivePath, '-C', snapshotDir], { cwd: runDir, env: { PATH: cleanPath, HOME: home }, encoding: 'utf8' });
+  if (unpacked.status !== 0) fail(`could not unpack reviewed source archive (${unpacked.stderr.trim()})`);
+  const sourceDeps = join(webDir, 'node_modules');
+  const depsStat = lstatSync(sourceDeps);
+  if (depsStat.isSymbolicLink() || !depsStat.isDirectory() || depsStat.uid !== uid || (depsStat.mode & 0o022) !== 0) fail('installed Playwright dependency tree is unsafe or missing');
+  const snapshotDeps = join(snapshotDir, 'web/node_modules');
+  cpSync(sourceDeps, snapshotDeps, { recursive: true, dereference: false, errorOnExist: true, preserveTimestamps: true });
+  const dependencySha256 = dependencyTreeSha256(snapshotDeps);
+  makeReadOnly(snapshotDir);
+  return { archivePath, archiveSha256, snapshotDir, snapshotDeps, dependencySha256 };
+}
+
+function createRunOutput(runId) {
+  createPrivateDirectory(outputRoot, { trustedRoot: home, label: 'per-run output parent', privateDirectories: [outputRoot] });
+  const runDir = join(outputRoot, runId);
+  createPrivateDirectory(runDir, { trustedRoot: home, label: 'per-run output directory', privateDirectories: [outputRoot, runDir] });
+  const tempDir = join(runDir, 'tmp');
+  const outputDir = join(runDir, 'playwright-output');
+  createPrivateDirectory(tempDir, { trustedRoot: home, label: 'private browser temporary directory', privateDirectories: [outputRoot, runDir, tempDir] });
+  createPrivateDirectory(outputDir, { trustedRoot: home, label: 'Playwright output directory', privateDirectories: [outputRoot, runDir, outputDir] });
+  return { runDir, tempDir, outputDir };
+}
+
+if (process.platform !== 'linux' || typeof uid !== 'number') fail('owner-only local acceptance requires the Linux shared runner');
+if (realpathSync(repo) !== repo) fail('source repository path is not canonical');
+rejectOverrides();
+const source = assertCleanReviewedTree();
+if (!existsSync(join(webDir, 'node_modules/.bin/playwright'))) fail('Playwright is not installed; install dependencies before requesting a browser lease');
+
+// No version-1 schema is consumed. The shared owner has no Icdex producer or agreed interface yet.
+try {
+  readRuntimeEvidenceBoundary('preflight');
+} catch (error) {
+  fail(error.message);
+}
+
+const artifactId = `ui-${randomUUID()}`;
+let output;
+try {
+  output = createRunOutput(artifactId);
+} catch (error) {
+  fail(`private run output is unavailable or unsafe (${error.message})`);
+}
+const sourceCandidate = makeSnapshot(output.runDir, source);
+const candidatePath = join(output.runDir, 'candidate.json');
+const resultsPath = join(output.runDir, 'results.json');
+const candidate = {
+  schema: 1,
+  acceptance: 'local-full-ui',
+  artifact_id: artifactId,
+  source_sha: source.head,
+  source_tree_sha: source.tree,
+  reviewed_archive_sha256: sourceCandidate.archiveSha256,
+  playwright_dependency_tree_sha256: sourceCandidate.dependencySha256,
+  reviewed_harness: 'immutable Git archive plus immutable installed dependency snapshot',
+  base_url: baseURL,
+  output_dir: output.outputDir,
+  temporary_dir: output.tempDir,
+};
+writeFileSync(candidatePath, `${JSON.stringify(candidate, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+const candidateRecord = openPrivateFile(candidatePath, { trustedRoot: home, label: 'candidate metadata', finalMode: 0o600, privateDirectories: [outputRoot, output.runDir] });
+const childEnv = {
+  PATH: cleanPath,
+  HOME: home,
+  LANG: 'C.UTF-8',
+  LC_ALL: 'C.UTF-8',
+  TMPDIR: output.tempDir,
+  E2E_MODE: 'local-acceptance',
+  E2E_BASE_URL: baseURL,
+  E2E_OUTPUT_DIR: output.outputDir,
+  E2E_RESULTS_FILE: resultsPath,
+  E2E_CANDIDATE_FILE: candidatePath,
+};
+console.log(`local UI acceptance: artifact=${artifactId} source=${source.head} url=${baseURL}`);
+const snapshotWebDir = join(sourceCandidate.snapshotDir, 'web');
+const cli = join(snapshotWebDir, 'node_modules/playwright/cli.js');
+const result = spawnSync(process.execPath, [cli, 'test', `--config=${playwrightConfig}`, '--project=desktop', '--project=mobile'], {
+  cwd: snapshotWebDir,
+  stdio: 'inherit',
+  env: childEnv,
+});
+let finalError = '';
+try {
+  const afterSource = assertCleanReviewedTree();
+  if (afterSource.head !== source.head || afterSource.tree !== source.tree) throw new Error('reviewed HEAD or tree changed during the browser run');
+  if (hash(readFileSync(sourceCandidate.archivePath)) !== sourceCandidate.archiveSha256) throw new Error('reviewed source archive changed during the browser run');
+  if (dependencyTreeSha256(sourceCandidate.snapshotDeps) !== sourceCandidate.dependencySha256) throw new Error('locked Playwright dependency snapshot changed during the browser run');
+  verifyOpenFile(candidateRecord, { trustedRoot: home, label: 'candidate metadata', finalMode: 0o600, privateDirectories: [outputRoot, output.runDir] });
+  readRuntimeEvidenceBoundary('completion');
+} catch (error) {
+  finalError = error.message;
+  console.error(`local UI acceptance: BLOCKED: ${finalError}`);
+}
+closePrivateFile(candidateRecord);
+if (finalError) process.exit(2);
+process.exit(result.status ?? 1);

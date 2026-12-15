@@ -40,6 +40,7 @@ test('mobile: the chapter browser folds away and fits the screen when opened', a
   await expect(filter).toBeHidden();
   await toggle.click();
   await expect(filter).toBeVisible();
+  await filter.click();
   await filter.fill('respiratory');
   const match = page.getByRole('link', { name: /12 Diseases of the respiratory system/ });
   const folders = page.getByRole('checkbox', { name: 'Folders only' });
@@ -47,6 +48,7 @@ test('mobile: the chapter browser folds away and fits the screen when opened', a
   const matches = page.locator('.browse-matches > li');
   const status = page.getByRole('status');
   await expect(match).toBeVisible();
+  await match.scrollIntoViewIfNeeded();
   await expectVisibleFits(page, page.getByRole('complementary', { name: 'Browse ICD-11' }));
   await expectVisibleFits(page, filter);
   await expectVisibleFits(page, foldersLabel);
@@ -62,11 +64,15 @@ test('mobile: the chapter browser folds away and fits the screen when opened', a
   expect(folderMatchCount).toBeGreaterThan(0);
   expect(folderMatchCount).toBeLessThan(initialMatchCount);
   await expect(match).toBeVisible();
+  await match.scrollIntoViewIfNeeded();
+  await expectVisibleFits(page, match);
   await match.click();
   await expect(page.getByRole('heading', {
     level: 1,
-    name: /12 Diseases of the respiratory system/,
+    name: 'Diseases of the respiratory system',
+    exact: true,
   })).toBeVisible();
+  await expect(page.locator('.code-head .kindline .chip.big')).toHaveText('12');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(filter).toBeHidden();
   await expect(searchBox(page)).toBeVisible();

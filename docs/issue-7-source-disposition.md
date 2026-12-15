@@ -63,3 +63,37 @@ The 24-case required inventory, graph/anatomy changes, static-web-server digest,
 revisions remain fixed. Exact-candidate runtime admission, full UI acceptance, restart/profile
 verification, a real second-image rollout, and an independent bounded child review remain pending.
 Source completion is not Item 6 completion and does not authorize a PR or issue closure.
+
+## Narrow follow-up disposition on frozen source `afa2c3481321cda16c5d88547bab7954cc26cc95`
+
+The frozen checkout adds one verified mobile assertion mismatch and two directly related
+interaction gaps. `web/src/views/code.ts` renders the entry code in a separate `.chip.big` span,
+then renders `d.title` alone in the visible level-one heading; the pinned ICD data identifies code
+`12` as `Diseases of the respiratory system`. The mobile scenario therefore must assert the exact
+heading title and, if it checks the code, locate the separately rendered `12` chip on the destination
+page. The chapter link and destination navigation remain asserted.
+
+The filter result order is classification order: `SearchEngine::filter_browse` iterates the
+index's documents and appends matching entries without reordering them. The immutable scan supplied
+with the review places chapter 12 at row 36 of 50 respiratory matches and row 11 of 48 folder-only
+matches. The mobile results pane intentionally clips at `48dvh`, and each filter update resets the
+scroll container to the top. The scenario must click the filter through its ordinary pointer action,
+scroll the rendered results container to the target after filtering and again after toggling Folders
+only, then assert the target's viewport intersection before its ordinary click. Existing clipping,
+checkbox interaction and state/result assertions, navigation, collapse, main/panel viewport checks,
+24-case inventory, strict typing and CLI guard remain in force.
+
+This is a source-only correction. The shared platform has not admitted either Icdex lane, a producer,
+or a browser; the prior admission restrictions and pending runtime gates above still apply.
+
+### Follow-up closure map
+
+| Verified cause | Bounded repair |
+|---|---|
+| The heading contains only the catalog title; code `12` is rendered in the adjacent chapter chip. | Assert the exact visible level-one title and the separate rendered `12` chip after following the matching chapter link. |
+| Chapter 12 is below the clipped mobile results viewport in classification order, and each filter update resets scroll. | Use locator scrolling to bring the rendered match into view after the initial filter and after Folders only refresh; keep the viewport intersection and ordinary click. |
+| Filling the filter alone does not exercise pointer hit testing. | Click the visible filter normally before filling it. |
+
+The 24 required scenarios, exact runtime/catalog pins, and product behavior are unchanged. Exact-candidate
+admission, full UI acceptance, restart/profile verification, and a real second-image rollout remain
+pending; the broader unaccepted cases above are not closed by this follow-up.

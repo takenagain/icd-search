@@ -3,7 +3,7 @@
 #   docker build -f docker/Dockerfile -t icd-search .
 # Run it hardened:
 #   docker run --rm -p 8080:8080 --read-only --cap-drop ALL --security-opt no-new-privileges icd-search
-FROM ghcr.io/static-web-server/static-web-server:2.44.3
+FROM ghcr.io/static-web-server/static-web-server:2.44.3@sha256:ccf2d666ffe5f8ef2ec96bc40f07757605998c04b78f7d8fdb98a584dd4f5717
 
 COPY dist/ /public/
 COPY docker/sws.toml /etc/sws.toml

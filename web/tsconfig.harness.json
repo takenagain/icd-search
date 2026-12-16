@@ -12,6 +12,7 @@
     "isolatedModules": true,
     "types": ["node", "vite/client"],
     "allowJs": true,
+    "allowImportingTsExtensions": true,
     "checkJs": true,
     "noEmit": true
   },
@@ -22,6 +23,7 @@
     "scripts/e2e.mjs",
     "scripts/local-acceptance-custody.mjs",
     "scripts/local-ui-acceptance.mjs",
-    "scripts/runtime-evidence-producer.mjs"
+    "scripts/runtime-evidence-producer.mjs",
+    "scripts/native-runtime-admission.ts"
   ]
 }

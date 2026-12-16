@@ -280,9 +280,12 @@ rejectOverrides();
 const source = assertCleanReviewedTree();
 if (!existsSync(join(webDir, 'node_modules/.bin/playwright'))) fail('Playwright is not installed; install dependencies before requesting a browser lease');
 
-// No version-1 schema is consumed. The shared owner has no Icdex producer or agreed interface yet.
+let allocationAtStart = "";
+// Native admission requires a Home allocation bound into the actual held lease.
 try {
-  readRuntimeEvidenceBoundary('preflight');
+  const admission = readRuntimeEvidenceBoundary('preflight');
+  allocationAtStart = JSON.stringify(admission);
+  if (admission.source.commit !== source.head || admission.source.tree !== source.tree) throw new Error('Home allocation differs from reviewed source');
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));
 }
@@ -301,6 +304,7 @@ const candidate = {
   schema: 1,
   acceptance: 'local-full-ui',
   artifact_id: artifactId,
+  allocation_sha256: hash(Buffer.from(allocationAtStart)),
   source_sha: source.head,
   source_tree_sha: source.tree,
   reviewed_archive_sha256: sourceCandidate.archiveSha256,
@@ -341,7 +345,7 @@ try {
   if (dependencyTreeSha256(sourceCandidate.snapshotDeps) !== sourceCandidate.dependencySha256) throw new Error('installed Playwright dependency snapshot changed during the browser run');
   if (dependencyTreeSha256(sourceCandidate.snapshotDir) !== sourceCandidate.snapshotSha256) throw new Error('immutable reviewed harness snapshot changed during the browser run');
   verifyOpenFile(candidateRecord, { trustedRoot: home, label: 'candidate metadata', finalMode: 0o600, privateDirectories: [outputRoot, output.runDir] });
-  readRuntimeEvidenceBoundary('completion');
+  if (JSON.stringify(readRuntimeEvidenceBoundary('completion')) !== allocationAtStart) throw new Error('Home allocation changed between launch and finalization');
 } catch (error) {
   finalError = error instanceof Error ? error.message : String(error);
   console.error(`local UI acceptance: BLOCKED: ${finalError}`);

@@ -49,10 +49,9 @@ output is not browser-pass evidence.
 ## Required platform evidence contract
 
 The previous version-1 receipt example and checks for matching config digest strings are not an
-accepted contract and have been removed. The source consumer fails closed with an explicit
-“producer unavailable” result. The shared owner and acceptance reviewer must align the producer
-interface before the consumer can read runtime evidence; this document does not finalize that
-schema.
+accepted contract and have been removed. The native consumer described below fails closed unless the finite Home allocation is
+corroborated by actual lease and native metadata. The shared owner and acceptance reviewer must align the producer
+interface before the consumer can read runtime evidence; the current child schema and owner bindings are documented below.
 
 The agreed producer must supply freshly verified, invocation-bound evidence at both preflight and
 completion. At minimum, it must bind:
@@ -129,3 +128,52 @@ PR #6. Preserve the static-web-server digest and shipped catalog revisions. Any 
 PR needs a reviewed immutable final candidate and exact-candidate full-UI, restart/profile, and
 second-image evidence; it must say `Closes #7` and identify the preserved PR #6 runtime-pin scope.
 No issue closure or PR is claimed by this source repair.
+
+## Item 6 native admission source contract (current child)
+
+The former unconditional producer stub has been replaced by an app-specific native consumer.
+This section supersedes historical statements below that every execution unconditionally refuses.
+No live allocation is claimed. Normal execution still refuses before product actions unless Home
+provides every binding and the actual native observations match. Browser-free listing never reads
+an allocation or contacts Kubernetes.
+
+Home supplies a finite mode-0600 `ui-allocation.json` under the current account's canonical
+`~/.local/share/icd-search/` directory. The exact TypeScript input schema is `AppAllocation` in
+`web/scripts/native-runtime-admission.ts`. It is expected input, not a receipt. Its SHA-256 must occur in the actual canonical
+`selfhosted-k8s/state/host-heavy.json` lease as `icdex_allocation_sha256`; matching JSON alone is insufficient.
+The existing active v2 lease's invocation, browser kind, exact UI lane, PID/start, deadline, scope,
+host lock and lane lock must match. The consumer checks its actual cgroup membership, the owner
+process start, `/proc/<pid>/fd` inode/device and `fdinfo` kernel FLOCK ownership. The actual shared
+lease writer has not been changed here; Home must explicitly supply that app-specific descriptor
+hash binding under a finite allocation before this consumer can open.
+
+No resource name or UID is inferred from a deployment naming convention. Home must bind namespace,
+serving Pod, Service, Endpoints and Ingress names/UIDs; exact container reference plus raw runtime
+imageID; source commit/tree/archive, render and catalog hashes; explicit no-override; and empty app
+PVC inventory (both apps are stateless on the server). The serving Pod must carry the corresponding
+`item6.source-commit`, `item6.source-tree`, `item6.source-archive-sha256`, `item6.render-sha256`,
+`item6.catalog-sha256` and `item6.override-active` annotations. These are Home allocation bindings;
+this repository never writes them or deploys a workload. Home remains responsible for verified OCI
+manifest/config provenance when issuing the expected raw imageID; the consumer compares that raw
+identity exactly and does not infer its kind from the digest spelling.
+
+The only Kubernetes commands are bounded read-only metadata reads with the explicit canonical
+`~/.local/share/selfhosted-k8s/kubeconfig` and `--context kind-selfhosted-dev`. Redacted `config view`
+is checked first for the exact loopback API, normal TLS and absence of credential plugins, before
+resource reads. There are no Secret reads, exec, logs, HTTP/API data fixtures, writes, restarts,
+image builds, or cluster lifecycle commands. A Home-pinned absolute kubectl executable/hash is
+required; inherited kubeconfig, context, PATH, proxy or TLS overrides are not used by the observer.
+
+The allocation also binds an exclusive mode-0700 synthetic profile under
+`~/.local/share/icd-search/ui-profiles/`, its UID/device/inode, approved canonical Chrome binary/hash,
+trusted-CA file/hash, and private invocation artifact/temp directories. The profile must be
+precreated by Home and never points at the manual profile. Fixtures use that persistent profile,
+pin the approved executable, keep `ignoreHTTPSErrors: false`, and direct Chrome temporary files to
+the allocation's private temp directory. No profile storage is read, seeded or cleared by admission.
+The observed descriptor is compared across browser actions and finalization.
+
+Lifecycle inputs require a Home restart allocation ID, `baseline` or `restart-verified` phase,
+previous Pod UID for the latter, and unchanged retained profile device/inode. Missing or inconsistent
+lifecycle inputs refuse before launch. Admission performs no restart. A baseline descriptor does
+not prove persistence; the actual owner-controlled restart and same-profile visible UI verification
+remain mandatory. No fabricated descriptor, synthetic unit test or listing is a live receipt.

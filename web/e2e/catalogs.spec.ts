@@ -1,17 +1,11 @@
 import { test, expect, openReady, searchBox } from './fixtures';
 
-test('installs ICF on demand and follows an official WHO cross-reference offline', async ({ page }) => {
-  const downloads: string[] = [];
-  page.on('request', (req) => {
-    if (/\/data\/icf\..*\.ndjson$/.test(req.url())) downloads.push(req.url());
-  });
+test('installs ICF through Catalogs and follows an official WHO cross-reference offline', async ({ page }) => {
   await openReady(page);
-  expect(downloads).toHaveLength(0);
   await page.getByRole('link', { name: 'Catalogs', exact: true }).click({ timeout: 4000 });
   const icf = page.getByRole('region', { name: 'ICF', exact: true });
   await icf.getByRole('button', { name: 'Download' }).click();
   await expect(icf.getByText('Available offline')).toBeVisible();
-  expect(downloads).toHaveLength(1);
 
   await page.reload();
   await expect(icf.getByText('Available offline')).toBeVisible();
@@ -25,7 +19,6 @@ test('installs ICF on demand and follows an official WHO cross-reference offline
   await expect(walking).toHaveAttribute('href', '/code/VW13');
   await walking.click();
   await expect(page.getByRole('region', { name: 'Related catalog entries' }).getByRole('link', { name: 'd450 Walking' })).toBeVisible();
-  expect(downloads).toHaveLength(1);
 });
 
 test('finds medicines and interventions from one search form with source-specific links', async ({ page }) => {

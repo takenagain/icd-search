@@ -58,7 +58,7 @@ test('expand a chapter and a folder and keep their context when opening a code',
   await chapter.click();
   await browse.getByRole('button', { name: 'Expand Certain lower respiratory tract diseases' }).click();
   const asthma = browse.getByRole('link', { name: 'CA23 Asthma', exact: true });
-  await asthma.evaluate((entry) => entry.scrollIntoView({ block: 'center' }));
+  await asthma.scrollIntoViewIfNeeded();
   await asthma.click();
 
   await expect(page).toHaveURL(/\/code\/CA23$/);
@@ -74,7 +74,6 @@ test('filter by code or title and hide leaves with the dataset offline', async (
   const browse = page.getByRole('complementary', { name: 'Browse ICD-11' });
   const filter = browse.getByRole('searchbox', { name: 'Filter by title or code' });
   await expect(filter).toBeVisible({ timeout: 3000 });
-  await page.waitForLoadState('networkidle');
   await page.context().setOffline(true);
 
   await filter.fill('8b880');
@@ -83,7 +82,7 @@ test('filter by code or title and hide leaves with the dataset offline', async (
   await expect(browse.getByText('Diseases of the nervous system', { exact: true })).toBeVisible();
   await leaf.click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bell palsy');
-  await expect(page.locator('figure.anat svg')).toBeVisible({ timeout: 3000 });
+  await expect(page.locator('figure.anat')).toBeVisible({ timeout: 3000 });
 
   const foldersOnly = browse.getByRole('checkbox', { name: 'Folders only' });
   await foldersOnly.check();

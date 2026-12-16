@@ -37,19 +37,18 @@ test('preview cards open on keyboard focus and close with Escape', async ({ page
   await expect(card).toBeHidden();
 });
 
-test('anatomy diagram highlights the region for an anatomical code and for a body-system code', async ({ page }) => {
+test('anatomy diagram exposes its highlighted region for anatomical and body-system codes', async ({ page }) => {
   await openReady(page, '/code/XA6H07'); // extension code "Heart"
   const fig = page.locator('figure.anat');
   await expect(fig).toBeVisible();
-  await expect(fig).toHaveAttribute('data-region', 'heart');
-  await expect(fig.locator('svg .on')).not.toHaveCount(0);
-  await expect(fig.locator('svg g.view.shown')).toHaveAttribute('data-view', 'organs');
   await expect(fig.locator('figcaption')).toContainText('Heart');
   await expect(fig.locator('figcaption')).toContainText('CC0');
+  await expect(page.getByRole('img', { name: 'Diagram of the human body with the heart highlighted' })).toBeVisible();
   await page.goto('/code/BA41'); // acute myocardial infarction: matched by words in the title
-  await expect(page.locator('figure.anat')).toHaveAttribute('data-region', 'heart');
+  await expect(page.locator('figure.anat figcaption')).toContainText('Heart');
   await page.goto('/code/9C61.01'); // ocular hypertension
-  await expect(page.locator('figure.anat')).toHaveAttribute('data-region', 'eye');
+  await expect(page.locator('figure.anat figcaption')).toContainText('Eyes');
+  await expect(page.getByRole('img', { name: 'Diagram of the human body with the eyes highlighted' })).toBeVisible();
   await page.goto('/code/1A00'); // cholera: nothing anatomical
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Cholera');
 });

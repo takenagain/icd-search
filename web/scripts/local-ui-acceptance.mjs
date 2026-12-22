@@ -5,6 +5,7 @@ import { userInfo } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRuntimeEvidenceBoundary } from './runtime-evidence-producer.mjs';
+import { acceptancePlan } from './acceptance-plan.mjs';
 import { createPrivateDirectory, openPrivateFile, verifyOpenFile, closePrivateFile } from './local-acceptance-custody.mjs';
 
 /** @typedef {{ head: string, tree: string }} SourceRevision */
@@ -281,10 +282,13 @@ const source = assertCleanReviewedTree();
 if (!existsSync(join(webDir, 'node_modules/.bin/playwright'))) fail('Playwright is not installed; install dependencies before requesting a browser lease');
 
 let allocationAtStart = "";
+/** @type {string[]} */
+let projects = [];
 // Native admission requires a Home allocation bound into the actual held lease.
 try {
   const admission = readRuntimeEvidenceBoundary('preflight');
   allocationAtStart = JSON.stringify(admission);
+  projects = acceptancePlan(admission.lifecycle.phase).projects;
   if (admission.source.commit !== source.head || admission.source.tree !== source.tree) throw new Error('Home allocation differs from reviewed source');
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));
@@ -332,7 +336,7 @@ const childEnv = {
 console.log(`local UI acceptance: artifact=${artifactId} source=${source.head} url=${baseURL}`);
 const snapshotWebDir = join(sourceCandidate.snapshotDir, 'web');
 const cli = join(snapshotWebDir, 'node_modules/playwright/cli.js');
-const result = spawnSync(process.execPath, [cli, 'test', `--config=${playwrightConfig}`, '--project=desktop', '--project=mobile'], {
+const result = spawnSync(process.execPath, [cli, 'test', `--config=${playwrightConfig}`, ...projects.map((name) => `--project=${name}`)], {
   cwd: snapshotWebDir,
   stdio: 'inherit',
   env: childEnv,

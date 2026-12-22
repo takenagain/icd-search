@@ -1,6 +1,7 @@
 import { test as base, expect, type Page } from '@playwright/test';
 
 import { readRuntimeEvidenceBoundary } from '../scripts/runtime-evidence-producer.mjs';
+import { startFromFirstVisit } from './retained-profile';
 export { expect };
 export const test = process.env.E2E_MODE === 'local-acceptance' ? base.extend({
   context: async ({ playwright, contextOptions }, use, testInfo) => {
@@ -12,7 +13,14 @@ export const test = process.env.E2E_MODE === 'local-acceptance' ? base.extend({
       baseURL: admission.origin, ignoreHTTPSErrors: false,
     });
     const deadlineTimer = setTimeout(() => { void context.close(); }, Math.max(0, Date.parse(admission.expiresAt) - Date.now()));
-    try { await use(context); }
+    try {
+      if (!testInfo.project.name.startsWith('retained-')) {
+        const page = await context.newPage();
+        await startFromFirstVisit(page);
+        await page.close();
+      }
+      await use(context);
+    }
     finally {
       clearTimeout(deadlineTimer);
       await context.close();

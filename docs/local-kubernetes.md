@@ -177,3 +177,23 @@ previous Pod UID for the latter, and unchanged retained profile device/inode. Mi
 lifecycle inputs refuse before launch. Admission performs no restart. A baseline descriptor does
 not prove persistence; the actual owner-controlled restart and same-profile visible UI verification
 remain mandatory. No fabricated descriptor, synthetic unit test or listing is a live receipt.
+
+### Shared profile, first visits and the retained-profile cases
+
+All local cases run in one retained synthetic profile, but each of the 24 required cases is written for a
+first visit. Without a reset, the dataset stored by the first case hides setup from `first visit completes
+visible dataset setup`, and the catalogs left by `catalogs.spec.ts` switch search to its combined view of four
+results per source. Before each required case the fixture therefore uses the app's visible **Clear local
+data** control and waits for setup to appear. It never touches browser storage directly.
+
+Two further cases check that the profile itself survives. They are listed in
+`web/e2e/lifecycle-inventory.json` and are additional to the fixed 24:
+
+| Phase | Case | Order |
+|---|---|---|
+| `baseline` | `retained-seed` stores the ICD-11 dataset and the ICF catalog through the UI | After the 24 cases |
+| `restart-verified` | `retained-reopen` opens both without setup, checks that About shows an earlier save time, then searches both offline | Before the 24 cases; if it fails, no later case clears the profile |
+
+A baseline run always ends as a non-pass, with `Home restart/profile allocation has not been verified` as its
+only error. Each restart check needs a new baseline first, because the repeated 24 cases clear the profile. The
+second-image rollout is not covered by either phase and remains unaccepted.

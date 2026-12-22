@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { userInfo } from 'node:os';
 import { realpathSync } from 'node:fs';
 import { assertSafePath, securePrivateDirectoryMode, openPrivateFile, verifyOpenFile, closePrivateFile } from '../scripts/local-acceptance-custody.mjs';
 import { readRuntimeEvidenceBoundary } from '../scripts/runtime-evidence-producer.mjs';
+import { acceptancePlan } from '../scripts/acceptance-plan.mjs';
 
 /** @typedef {{ scenario: string, status: string, retry: number, duration_ms: number }} CollectedTest */
 /** @typedef {{ schema: number, acceptance: string, artifact_id: string, allocation_sha256: string, source_sha: string, source_tree_sha: string, reviewed_archive_sha256: string, playwright_dependency_tree_sha256: string, reviewed_snapshot_sha256: string, reviewed_harness: string, base_url: string, output_dir: string, temporary_dir: string }} Candidate */
@@ -18,7 +19,7 @@ export default class LocalAcceptanceReporter {
   configurationErrors = [];
 
   constructor() {
-    this.expected = JSON.parse(readFileSync(new URL('./acceptance-inventory.json', import.meta.url), 'utf8'));
+    this.expected = acceptancePlan(readRuntimeEvidenceBoundary('Playwright configuration').lifecycle.phase).inventory;
   }
 
   /** @param {import('playwright/types/testReporter').FullConfig} _config @param {import('playwright/types/testReporter').Suite} suite */

@@ -6,7 +6,7 @@ const mode = process.env.E2E_MODE;
 const local = mode === 'local-acceptance';
 const hostedDiagnostic = mode === 'hosted-diagnostic';
 if (!local && !hostedDiagnostic) throw new Error(`Unsupported E2E_MODE: ${mode}`);
-if (local) readRuntimeEvidenceBoundary('Playwright configuration');
+const phase = local ? readRuntimeEvidenceBoundary('Playwright configuration').lifecycle.phase : undefined;
 
 const baseURL = local
   ? 'https://icdex-ui.localhost:18443'
@@ -34,9 +34,12 @@ export default defineConfig({
     ? [['list'], [resolve('e2e/local-acceptance-reporter.mjs')]]
     : [['list'], ['html', { outputFolder: htmlReportDir, open: 'never' }]],
   use: { baseURL, trace: 'retain-on-failure' },
+  // After a restart, the retained profile must be checked before any case clears it. If that fails, nothing else runs.
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: /(mobile|screenshots)\.spec\.ts/ },
-    { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /mobile\.spec\.ts/ },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: /(mobile|screenshots|retained-\w+)\.spec\.ts/, dependencies: phase === 'restart-verified' ? ['retained-reopen'] : [] },
+    { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /mobile\.spec\.ts/, dependencies: phase === 'restart-verified' ? ['retained-reopen'] : [] },
+    { name: 'retained-seed', use: { ...devices['Desktop Chrome'] }, testMatch: /retained-seed\.spec\.ts/, dependencies: phase === 'baseline' ? ['desktop', 'mobile'] : [] },
+    { name: 'retained-reopen', use: { ...devices['Desktop Chrome'] }, testMatch: /retained-reopen\.spec\.ts/ },
     { name: 'screenshots', use: { ...devices['Desktop Chrome'], viewport: { width: 1180, height: 760 } }, testMatch: /screenshots\.spec\.ts/ },
   ],
   // A managed server is allowed only for the separately named hosted diagnostic job.

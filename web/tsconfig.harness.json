@@ -20,6 +20,7 @@
     "playwright.config.ts",
     "e2e/**/*.ts",
     "e2e/local-acceptance-reporter.mjs",
+    "scripts/acceptance-plan.mjs",
     "scripts/e2e.mjs",
     "scripts/local-acceptance-custody.mjs",
     "scripts/local-ui-acceptance.mjs",

@@ -86,14 +86,14 @@ export async function graphView(centerKey: string): Promise<{ el: HTMLElement; t
 
   const label = (n: GNode) => (n.kind === 'more' ? n.title : n.title.length > 30 ? `${n.title.slice(0, 29)}…` : n.title);
 
-  const addNode = (b: Brief, near: GNode | null, angle: number, dist: number): GNode => {
+  const addNode = (b: Brief, near: GNode | null, angle: number, dist: number, kind: GNode['kind'] = b.kind): GNode => {
     const have = nodes.get(b.key);
     if (have) return have;
     const n: GNode = {
       key: b.key,
       code: b.code,
       title: b.title,
-      kind: b.kind,
+      kind,
       x: (near?.x ?? 0) + Math.cos(angle) * dist,
       y: (near?.y ?? 0) + Math.sin(angle) * dist,
       vx: 0,
@@ -204,10 +204,8 @@ export async function graphView(centerKey: string): Promise<{ el: HTMLElement; t
       for (let e = edges.length - 1; e >= 0; e--) if (edges[e].b === moreKey || edges[e].a === moreKey) (edges[e].line?.remove(), edges.splice(e, 1));
     }
     if (n.total > n.shown) {
-      const m = addNode({ key: moreKey, code: '', title: `+${n.total - n.shown} more`, kind: 'category' }, n, 0, 0);
-      m.kind = 'more';
+      const m = addNode({ key: moreKey, code: '', title: `+${n.total - n.shown} more`, kind: 'category' }, n, 0, 0, 'more');
       m.more = n.key;
-      m.g?.setAttribute('class', 'gnode k-more');
       m.x = n.x;
       m.y = n.y + 105 + Math.ceil(n.shown / cols) * 52;
       addEdge(n.key, moreKey, 'hier');
@@ -224,7 +222,7 @@ export async function graphView(centerKey: string): Promise<{ el: HTMLElement; t
       }
       addEdge(n.key, node.key, r.rel);
     });
-    status.textContent = `${nodes.size} nodes`;
+    status.textContent = `Showing ${n.shown} of ${n.total} children for ${n.title}; ${nodes.size} nodes.`;
     alpha = 0.6;
     kick();
   }

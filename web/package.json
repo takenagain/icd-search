@@ -6,18 +6,23 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && npm run typecheck:harness",
+    "typecheck:harness": "tsc --noEmit --project tsconfig.harness.json",
     "build:wasm": "node scripts/build-wasm.mjs",
     "build:data": "node scripts/build-data.mjs",
     "build:site": "vite build",
     "build:compress": "node scripts/precompress.mjs",
     "build": "npm run build:wasm && npm run build:data && npm run typecheck && npm run build:site && npm run build:compress && npm run build:config",
     "serve": "node scripts/serve.mjs",
-    "test:e2e": "playwright test",
+    "test:e2e": "E2E_MODE=local-acceptance sh scripts/local-ui-entrypoint.sh",
+    "test:e2e:hosted-diagnostic": "E2E_MODE=hosted-diagnostic node scripts/e2e.mjs",
+    "test:e2e:list": "E2E_MODE=hosted-diagnostic node scripts/e2e.mjs --list",
+    "test:e2e:screenshots": "E2E_MODE=hosted-diagnostic E2E_BASE_URL=http://127.0.0.1:4173 node scripts/screenshots.mjs",
     "build:config": "node scripts/sws-config.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
+    "@types/node": "26.6.12",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   },

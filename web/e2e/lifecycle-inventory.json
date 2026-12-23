@@ -1,0 +1,8 @@
+{
+  "baseline": [
+    "retained-seed::leaves the ICD-11 dataset and ICF catalog stored for the restart check"
+  ],
+  "restart-verified": [
+    "retained-reopen::opens the stored ICD-11 dataset and ICF catalog without setup after the app restart"
+  ]
+}

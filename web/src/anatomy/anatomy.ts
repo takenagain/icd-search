@@ -139,6 +139,7 @@ let bodyTemplate: Element | undefined;
 export function anatomyFigure(m: AnatomyMatch): HTMLElement {
   bodyTemplate ??= new DOMParser().parseFromString(bodySvg, 'image/svg+xml').documentElement;
   const svg = document.importNode(bodyTemplate, true);
+  svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', `Diagram of the human body with the ${m.label.toLowerCase()} highlighted`);
   svg.querySelectorAll('g.view').forEach((g) => g.classList.toggle('shown', g.getAttribute('data-view') === m.view));
   svg.querySelectorAll(`[data-t~="${m.region}"]`).forEach((n) => n.classList.add('on'));

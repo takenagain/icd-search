@@ -34,8 +34,8 @@ by source.
 
 **ICD-O-4** installs by itself after ICD-11 when the site has a copy of IARC's release and the device has none. Copies you
 imported are kept. If the download fails, search still works. Icdex tries again on the next visit, or you can select
-**Download** in Catalogs. A default build has no copy, because IARC's terms apply to it
-([docs/LICENSING.md](docs/LICENSING.md)). On such a site, follow **Download from IARC**, then select the ZIP or XLSX with
+**Download** in Catalogs. <https://icd.francoisvw.com> has a copy. A build from this repository has none unless you supply
+the file ([docs/DEPLOY.md](docs/DEPLOY.md#icd-o-4-copy)). On such a site, follow **Download from IARC**, then select the ZIP or XLSX with
 **Import ICD-O-4 file**.
 
 ICF and ICHI entries link to ICD-11 where they share a published WHO Foundation identifier. Medicine entries link to

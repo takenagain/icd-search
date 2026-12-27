@@ -1,6 +1,9 @@
 import { test as base, expect, type Page } from '@playwright/test';
 
-/** Every test fails on console errors, uncaught exceptions and CSP violations. */
+/**
+ * Every test fails on console errors, uncaught exceptions and CSP violations. The site's ICD-O-4 copy is hidden, so that
+ * tests behave the same with and without it: an installed catalog changes the search results page.
+ */
 export const test = base.extend({
   page: async ({ page }, use) => {
     const bad: string[] = [];
@@ -11,6 +14,12 @@ export const test = base.extend({
       if (m.type() === 'error' || /content security policy/i.test(m.text())) bad.push(`${m.type()}: ${m.text()}`);
     });
     page.on('pageerror', (e) => bad.push(`pageerror: ${e.message}`));
+    await page.context().route('**/data/catalogs.json', async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.catalogs = json.catalogs.filter((item: { id: string }) => item.id !== 'icdo');
+      await route.fulfill({ response, json });
+    });
     await page.addInitScript(() => {
       document.addEventListener('securitypolicyviolation', (e) => console.error(`CSP violation: ${e.violatedDirective} ${e.blockedURI}`));
     });

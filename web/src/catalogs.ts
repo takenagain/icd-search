@@ -33,7 +33,7 @@ export const catalogs = {
     title: 'International Classification of Diseases for Oncology, fourth edition',
     description: 'Tumour morphology and topography codes and terms.',
     source: 'https://tumourclassification.iarc.who.int/icd-o-4/',
-    attribution: '© International Agency for Research on Cancer (IARC), 2026. International Classification of Diseases for Oncology, fourth edition (ICD-O-4). https://tumourclassification.iarc.who.int/icd-o-4/',
+    attribution: '© International Agency for Research on Cancer (IARC), 2026. International Classification of Diseases for Oncology, fourth edition (ICD-O-4).',
     license: 'IARC terms of use',
     terms: 'https://publications.iarc.who.int/Terms-Of-Use',
   },
@@ -54,6 +54,13 @@ export interface CatalogVersion {
   id: CatalogId;
   release: string;
   entries: number;
+  /** Installed without a request from the user. */
+  automatic?: boolean;
+}
+
+/** What a search covers if the user did not choose. A catalog that arrived by itself does not change it from ICD-11. */
+export function defaultSource(installed: CatalogVersion[]): 'icd' | 'all' {
+  return installed.some((item) => !item.automatic) ? 'all' : 'icd';
 }
 
 export interface DownloadCatalog extends CatalogVersion {

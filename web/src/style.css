@@ -394,5 +394,5 @@ svg.graph { width: 100%; height: 62vh; min-height: 360px; border: 1px solid var(
 .catalog-entry .catalog-fields dt { font-weight: 600; margin-top: .8rem; }
 .catalog-entry .catalog-fields dd { margin: .25rem 0 0; }
 .catalog-children { margin: 1rem 0; }
-.catalog-uri { overflow-wrap: anywhere; }
+.catalog-uri, .catalog-credit, .catalog-attribution { overflow-wrap: anywhere; }
 .catalog-attribution { margin-top: 1.5rem; }

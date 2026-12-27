@@ -84,17 +84,10 @@ app measures progress in decoded bytes, so it works with or without transport co
 Clients that already stored an older dataset see the new `datasetId` on their next visit (manifest max-age 60 s),
 show an update notice and re-download only the shards whose SHA-256 changed. Old hashed files need not be kept.
 
-## Optional ICD-O-4 copy
+## ICD-O-4 copy
 
-The app installs ICD-O-4 on each device that has none, if `/data/catalogs.json` lists a copy. The repository, the default
-build and the CI image do not contain one. **IARC's terms require written permission for wider circulation of the file:
-settle that first** ([LICENSING.md](LICENSING.md#icd-o-4)).
-
-Provision it by building the image from the release commit with the official ZIP:
-
-```sh
-ICDO_ZIP=/absolute/path/to/icd-o-4_16_july_2026.zip make image
-```
+The app installs ICD-O-4 on each device that has none, if `/data/catalogs.json` lists a copy. The published image has one.
+IARC's terms apply to it ([LICENSING.md](LICENSING.md#icd-o-4)).
 
 | Item | Value |
 |---|---|
@@ -104,9 +97,22 @@ ICDO_ZIP=/absolute/path/to/icd-o-4_16_july_2026.zip make image
 | Served as | `/data/icdo.395cfef9d0.zip`, unmodified, listed in `/data/catalogs.json` |
 | On the device | 2,865 entries: 2,448 morphology codes, 415 topography codes, 2 headings |
 
-Push that image to a private registry and deploy it by digest. Do not upload its `dist/` as a CI artifact. Every later
-image needs the same step: one built without `ICDO_ZIP` stops new installs, but devices keep the copy they have. For a
-new IARC release, update the values in `web/scripts/build-data.mjs`. Devices that already have a copy are not updated.
+**In CI.** The ZIP is not in Git. It is an asset of the draft release `icd-o-4-2026-07-16` in this repository, which
+only people and tokens with write access can see. Keep that release a draft. On `main`, the image job adds the file to
+the site after it downloads the site artifact, then checks that the container serves it. Pull request runs and workflow
+artifacts never have the file. If the asset is missing, the job fails before it pushes, so an image cannot lose the
+catalog unnoticed.
+
+**Locally**, a build has no copy unless you supply the file:
+
+```sh
+ICDO_ZIP=/absolute/path/to/icd-o-4_16_july_2026.zip make build
+```
+
+**A new IARC release.** Create a draft release with the new file, then update the names and SHA-256 in
+`.github/workflows/ci.yml` and the values in `web/scripts/add-icdo.mjs`. Devices that already have a copy are not
+updated. To withdraw the copy, remove the three ICD-O-4 steps from the workflow: new installs stop, but devices keep the
+copy they have.
 
 ## Checks after deploy
 

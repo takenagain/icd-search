@@ -115,8 +115,8 @@ export class Db {
     if (block) return block;
     table.put(data, catalogKey(data.id));
     table.delete(`${catalogKey(data.id)}:removed`);
-    const { id, release, icdRelease, entries, sha256 } = data;
-    table.put({ id, release, icdRelease, entries, sha256 }, `${catalogKey(id)}:version`);
+    const { id, release, icdRelease, entries, sha256, automatic: unrequested } = data;
+    table.put({ id, release, icdRelease, entries, sha256, automatic: unrequested }, `${catalogKey(id)}:version`);
     await done(tx);
     return null;
   }

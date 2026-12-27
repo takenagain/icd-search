@@ -73,7 +73,7 @@ export class CatalogIndexes {
 
   async versions(store: Db): Promise<CatalogVersion[]> {
     const installed = await Promise.all(catalogIds.map((id) => store.getCatalogVersion(id)));
-    return installed.flatMap((row) => row ? [{ id: row.id, release: row.release, entries: row.entries }] : []);
+    return installed.flatMap((row) => row ? [{ id: row.id, release: row.release, entries: row.entries, automatic: row.automatic }] : []);
   }
 
   private async index(store: Db, id: CatalogId) {

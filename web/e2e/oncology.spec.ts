@@ -35,13 +35,98 @@ async function site(page: Page) {
 }
 
 const card = (page: Page) => page.getByRole('region', { name: 'ICD-O-4', exact: true });
+const filters = (page: Page) => page.getByRole('navigation', { name: 'Search catalog' });
 const openCatalogs = (page: Page) => page.getByRole('link', { name: 'Catalogs', exact: true }).click();
 
 async function findsOncology(page: Page) {
   await searchBox(page).fill('synthetic morphology synonym');
   await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await filters(page).getByRole('link', { name: 'All', exact: true }).click();
   await expect(page.getByRole('region', { name: 'ICD-O-4 results' }).getByRole('link', { name: 'Synthetic morphology example' })).toBeVisible();
 }
+
+test('the ICD-O-4 release in this build installs by itself', async ({ page, request }) => {
+  const { catalogs } = await (await request.get('/data/catalogs.json')).json();
+  const release = catalogs.find((item: { id: string }) => item.id === 'icdo');
+  test.skip(!release, 'this build has no ICD-O-4 copy');
+  await openReady(page, '/catalogs');
+  await expect(card(page).getByRole('status')).toHaveText('Available offline · 2,865 entries · 4th edition, 16 July 2026');
+});
+
+test('the ICD-O-4 card and entries credit IARC and link to its page', async ({ page }) => {
+  await site(page);
+  await openReady(page, '/catalogs');
+  const source = 'https://tumourclassification.iarc.who.int/icd-o-4/';
+  const credit = card(page).locator('.catalog-credit');
+  await expect(credit).toContainText('International Agency for Research on Cancer (IARC)');
+  await expect(credit.getByRole('link')).toHaveAttribute('href', source);
+
+  await expect(card(page).getByText('Available offline')).toBeVisible();
+  await page.goto('/catalog/icdo/morphology-09999%2F0');
+  const attribution = page.locator('.catalog-attribution');
+  await expect(attribution).toContainText('International Agency for Research on Cancer (IARC)');
+  await expect(attribution.getByRole('link', { name: source })).toHaveAttribute('href', source);
+});
+
+/** The complete, paged ICD-11 list is shown without a choice of catalog. */
+async function defaultsToIcd(page: Page) {
+  await search(page, 'asthma');
+  await expect(page).toHaveURL(/\/search\?q=asthma$/);
+  await expect(filters(page).getByRole('link', { name: 'ICD-11', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.result')).toHaveCount(10);
+  await expect(page.locator('.result-group')).toHaveCount(1);
+  await page.getByRole('link', { name: 'Page 2', exact: true }).click();
+  await expect(page).toHaveURL(/\/search\?q=asthma&p=2$/);
+}
+
+/** The first results of ICD-11 and of each installed catalog are shown without a choice of catalog. */
+async function defaultsToAll(page: Page) {
+  await search(page, 'synthetic');
+  await expect(page).toHaveURL(/\/search\?q=synthetic$/);
+  await expect(filters(page).getByRole('link', { name: 'All', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('region', { name: 'ICD-O-4 results' })).toBeVisible();
+}
+
+test('ICD-O-4 that installs by itself leaves ICD-11 as the default search', async ({ page }) => {
+  const control = await site(page);
+  control.offered = false;
+  await openReady(page); // a returning profile with ICD-11 only
+  control.offered = true;
+  await page.goto('/catalogs');
+  await expect(card(page).getByText('Available offline')).toBeVisible();
+  await defaultsToIcd(page);
+  await page.reload();
+  await expect(filters(page).getByRole('link', { name: 'ICD-11', exact: true })).toHaveAttribute('aria-current', 'page');
+
+  // Suggestions follow the same default. A catalog is one selection away, and the search box keeps the selection.
+  await searchBox(page).fill('synthetic');
+  await expect(page.getByRole('option').first()).toBeVisible();
+  await expect(page.locator('.suggest-source')).toHaveCount(0);
+  await searchBox(page).press('Enter');
+  await filters(page).getByRole('link', { name: 'All', exact: true }).click();
+  await expect(page).toHaveURL(/source=all$/);
+  await expect(page.getByRole('region', { name: 'ICD-O-4 results' })).toBeVisible();
+  await searchBox(page).fill('synthetic m');
+  await expect(page.locator('.suggest-source', { hasText: 'ICD-O-4' }).first()).toBeVisible();
+  await searchBox(page).press('Enter');
+  await expect(page).toHaveURL(/source=all$/);
+  await filters(page).getByRole('link', { name: 'ICD-O-4', exact: true }).click();
+  await expect(page).toHaveURL(/source=icdo$/);
+  await expect(page.locator('.result').first()).toBeVisible();
+});
+
+test('a profile with another catalog keeps the combined default search', async ({ page }) => {
+  const control = await site(page);
+  control.offered = false;
+  await openReady(page, '/catalogs');
+  const icf = page.getByRole('region', { name: 'ICF', exact: true });
+  await icf.getByRole('button', { name: 'Download' }).click();
+  await expect(icf.getByText('Available offline')).toBeVisible();
+  control.offered = true;
+  await page.reload();
+  await expect(card(page).getByText('Available offline')).toBeVisible();
+  await defaultsToAll(page);
+});
 
 test('a new profile installs ICD-O-4 by itself, and search works while it downloads', async ({ page }) => {
   const control = await site(page);
@@ -88,6 +173,7 @@ test('an imported ICD-O-4 copy is kept and the site copy is not downloaded', asy
   control.offered = true;
   await page.reload();
   await expect(card(page).getByText('Available offline')).toContainText('4th edition');
+  await defaultsToAll(page); // the user chose this catalog
   await findsOncology(page);
   expect(control.requests).toBe(0);
 });
@@ -121,6 +207,7 @@ test('ICD-O-4 stays removed until the user downloads it again', async ({ page })
 
   await card(page).getByRole('button', { name: 'Download' }).click();
   await expect(card(page).getByText('Available offline')).toBeVisible();
+  await defaultsToAll(page); // the user chose this catalog
 });
 
 test('a shared ICD-O-4 link opens on a new profile once the data is installed', async ({ page }) => {

@@ -9,6 +9,11 @@ function external(url: string, label: string) {
   return h('a', { href: url, target: '_blank', rel: 'noopener' }, label);
 }
 
+/** The publisher's attribution, followed by a link to its page for the catalog. */
+function credit(info: (typeof catalogs)[CatalogId]) {
+  return [info.attribution, ' ', external(info.source, info.source)];
+}
+
 export async function catalogsView() {
   const installed = await client.catalogVersions();
   const main = h('main', { id: 'main', class: 'catalog-main' },
@@ -29,6 +34,7 @@ function catalogCard(id: CatalogId, initial?: CatalogVersion) {
     h('p', null, info.description),
     status,
     actions,
+    id === 'icdo' ? h('p', { class: 'hint catalog-credit' }, credit(info)) : null,
     h('p', { class: 'catalog-source' }, external(info.source, id === 'icdo' ? 'Download from IARC' : 'Source'), ' · ', external(info.terms, info.license)),
   );
   let current = initial;
@@ -153,7 +159,7 @@ export async function catalogEntryView(id: CatalogId, key: string) {
       entry.children.total > entry.children.items.length ? h('p', { class: 'hint' }, `Showing the first ${fmt(entry.children.items.length)} entries. Use search to find others.`) : null,
     ) : null,
     uri ? h('p', { class: 'catalog-uri' }, 'WHO URI ', h('code', { class: 'uri' }, uri)) : null,
-    h('p', { class: 'hint catalog-attribution' }, info.attribution, ' ', external(info.terms, info.license)),
+    h('p', { class: 'hint catalog-attribution' }, credit(info), ' ', external(info.terms, info.license)),
   );
   return { el: page('catalog-page', topBar(), main, footer(state.manifest)), title: `${entry.title} - ${info.name} - Icdex` };
 }

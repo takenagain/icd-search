@@ -33,6 +33,8 @@ function catalogCard(id: CatalogId, initial?: CatalogVersion) {
   );
   let current = initial;
   let running = false;
+  // ICD-O-4 can be downloaded only where the site has a copy.
+  let downloadable = id !== 'icdo';
 
   async function run(message: string, action: () => Promise<void>) {
     if (running) return;
@@ -61,8 +63,17 @@ function catalogCard(id: CatalogId, initial?: CatalogVersion) {
     status.setAttribute('role', 'status');
     status.textContent = current
       ? `Available offline · ${fmt(current.entries)} entries · ${current.release}`
-      : 'Available to ' + (id === 'icdo' ? 'import' : 'download');
+      : 'Available to ' + (downloadable ? 'download' : 'import');
     if (id === 'icdo') {
+      if (downloadable && !current) {
+        actions.append(h('button', {
+          type: 'button', class: 'btn small',
+          onClick: () => {
+            state.oncology = client.installOncology(true);
+            awaitOncology();
+          },
+        }, 'Download'));
+      }
       const file = h('input', { type: 'file', accept: '.zip,.xlsx', 'aria-label': 'Import ICD-O-4 file' });
       file.addEventListener('change', () => {
         const selected = file.files?.[0];
@@ -78,12 +89,27 @@ function catalogCard(id: CatalogId, initial?: CatalogVersion) {
     if (current) {
       actions.append(
         h('a', { href: href.search('', 1, id) }, 'Search this catalog'),
-        h('button', { type: 'button', class: 'btn small', onClick: () => void run('Removing data…', () => client.removeCatalog(id)) }, 'Remove'),
+        h('button', { type: 'button', class: 'btn small', onClick: () => void remove() }, 'Remove'),
       );
     }
   }
 
+  async function remove() {
+    await run('Removing data…', () => client.removeCatalog(id));
+    if (id !== 'icdo' || current) return;
+    state.oncology = client.installOncology(); // does not install after a removal: finds out if the site has a copy
+    awaitOncology();
+  }
+
+  function awaitOncology() {
+    void run('Downloading and verifying data…', async () => {
+      downloadable = true;
+      downloadable = (await state.oncology) !== 'unavailable';
+    });
+  }
+
   draw();
+  if (id === 'icdo' && !current) awaitOncology();
   return section;
 }
 

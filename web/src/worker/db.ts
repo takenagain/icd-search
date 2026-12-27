@@ -17,6 +17,8 @@ export interface StoredCatalog extends CatalogVersion {
   bytes: Uint8Array;
 }
 
+export type CatalogBlock = 'present' | 'removed';
+
 const catalogKey = (id: CatalogId) => `catalog:${id}`;
 
 function req<T>(r: IDBRequest<T>): Promise<T> {
@@ -89,13 +91,34 @@ export class Db {
     return req(this.db.transaction('meta').objectStore('meta').get(`${catalogKey(id)}:version`));
   }
 
-  async putCatalog(data: StoredCatalog): Promise<void> {
+  /** Why an automatic install must not store the catalog: a copy is present, or the user removed it. */
+  async catalogBlock(id: CatalogId, table = this.db.transaction('meta').objectStore('meta')): Promise<CatalogBlock | null> {
+    const [version, removed] = await Promise.all([req(table.get(`${catalogKey(id)}:version`)), req(table.get(`${catalogKey(id)}:removed`))]);
+    return version ? 'present' : removed ? 'removed' : null;
+  }
+
+  /** Forget an earlier removal, because the user asked for the catalog again. */
+  async clearRemoval(id: CatalogId): Promise<void> {
+    const tx = this.db.transaction('meta', 'readwrite');
+    tx.objectStore('meta').delete(`${catalogKey(id)}:removed`);
+    await done(tx);
+  }
+
+  /**
+   * Store a catalog. With `automatic`, store it only if nothing blocks it. The check and the write share one
+   * transaction, so another tab cannot import or remove a copy between them.
+   */
+  async putCatalog(data: StoredCatalog, automatic = false): Promise<CatalogBlock | null> {
     const tx = this.db.transaction('meta', 'readwrite');
     const table = tx.objectStore('meta');
+    const block = automatic ? await this.catalogBlock(data.id, table) : null;
+    if (block) return block;
     table.put(data, catalogKey(data.id));
+    table.delete(`${catalogKey(data.id)}:removed`);
     const { id, release, icdRelease, entries, sha256 } = data;
     table.put({ id, release, icdRelease, entries, sha256 }, `${catalogKey(id)}:version`);
     await done(tx);
+    return null;
   }
 
   async deleteCatalog(id: CatalogId): Promise<void> {
@@ -103,6 +126,7 @@ export class Db {
     const table = tx.objectStore('meta');
     table.delete(catalogKey(id));
     table.delete(`${catalogKey(id)}:version`);
+    table.put(true, `${catalogKey(id)}:removed`);
     await done(tx);
   }
 

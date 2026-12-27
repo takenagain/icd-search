@@ -3,8 +3,8 @@
 import init, { IcdEngine } from '../wasm/icd_search.js';
 import wasmUrl from '../wasm/icd_search_bg.wasm?url';
 import type { Manifest, Status, StepEvent, StepId, StorageInfo, Suggestion } from '../types';
-import { Db, type MetaRecord } from './db';
-import { isCatalogId, type CatalogId, type DownloadCatalog, type DownloadCatalogId, type SearchSource } from '../catalogs';
+import { Db, type MetaRecord, type StoredCatalog } from './db';
+import { isCatalogId, type CatalogId, type DownloadCatalog, type DownloadCatalogId, type OncologyInstall, type SearchSource } from '../catalogs';
 import { CatalogIndexes } from './catalog-indexes';
 import { importOncology } from './import-oncology';
 
@@ -19,11 +19,13 @@ let wasmReady: Promise<unknown> | null = null;
 const catalogIndexes = new CatalogIndexes();
 let catalogQueue = Promise.resolve();
 
-function withCatalogs<T>(action: (store: Db) => Promise<T>): Promise<T> {
-  const task = catalogQueue.then(async () => action(await getDb()));
+function queued<T>(action: () => Promise<T>): Promise<T> {
+  const task = catalogQueue.then(action);
   catalogQueue = task.then(() => {}, () => {});
   return task;
 }
+
+const withCatalogs = <T>(action: (store: Db) => Promise<T>) => queued(async () => action(await getDb()));
 
 const emit = (e: StepEvent) => ctx.postMessage({ event: 'step', payload: e });
 const ensureWasm = () => (wasmReady ??= init({ module_or_path: wasmUrl }));
@@ -303,32 +305,66 @@ async function clear(): Promise<void> {
   await Db.destroy();
 }
 
-async function installCatalog(store: Db, id: DownloadCatalogId) {
+/** The site's download for a catalog. ICD-O-4 is optional: a site without a copy does not list it. */
+async function catalogDownload(id: CatalogId): Promise<DownloadCatalog | undefined> {
   const response = await fetch(`${DATA}catalogs.json`, { cache: 'no-cache' });
   if (!response.ok) throw new Error(`Could not open the catalogs manifest (HTTP ${response.status}).`);
   const manifest = (await response.json()) as { schema: number; catalogs: DownloadCatalog[] };
   if (manifest.schema !== 1 || !Array.isArray(manifest.catalogs)) throw new Error('Unsupported catalogs manifest.');
   const catalog = manifest.catalogs.find((entry) => entry.id === id);
-  if (!catalog || !/^(icf|medicines|ichi)$/.test(id) ||
-      typeof catalog.release !== 'string' || typeof catalog.icdRelease !== 'string' ||
+  if (!catalog && id === 'icdo') return undefined;
+  if (!catalog || typeof catalog.release !== 'string' || (id !== 'icdo' && typeof catalog.icdRelease !== 'string') ||
       !/^[a-f0-9]{64}$/.test(catalog.sha256) ||
-      catalog.file !== `${id}.${catalog.sha256.slice(0, 10)}.ndjson` ||
+      catalog.file !== `${id}.${catalog.sha256.slice(0, 10)}.${id === 'icdo' ? 'zip' : 'ndjson'}` ||
       !Number.isSafeInteger(catalog.bytes) || catalog.bytes < 1 || catalog.bytes > 16 * 1024 * 1024 ||
       !Number.isSafeInteger(catalog.entries) || catalog.entries < 1 || catalog.entries > 50_000) {
     throw new Error('Invalid catalog download.');
   }
-  const saved = await store.getCatalogVersion(id);
-  if (saved?.sha256 === catalog.sha256 && saved.release === catalog.release && saved.icdRelease === catalog.icdRelease) return;
+  return catalog;
+}
+
+async function downloadVerified(catalog: DownloadCatalog): Promise<Uint8Array> {
   const bytes = await download(catalog.file, catalog.bytes, () => {});
   if ((await sha256(bytes)) !== catalog.sha256) throw new Error('Catalog checksum failed. Try downloading again.');
+  return bytes;
+}
+
+async function installCatalog(store: Db, id: DownloadCatalogId) {
+  const catalog = (await catalogDownload(id))!;
+  const saved = await store.getCatalogVersion(id);
+  if (saved?.sha256 === catalog.sha256 && saved.release === catalog.release && saved.icdRelease === catalog.icdRelease) return;
+  const bytes = await downloadVerified(catalog);
   await ensureWasm();
   await catalogIndexes.put(store, { id, release: catalog.release, icdRelease: catalog.icdRelease, entries: catalog.entries, sha256: catalog.sha256, bytes });
 }
 
-async function importCatalog(store: Db, file: File) {
+async function readOncology(file: File, release: string): Promise<StoredCatalog> {
   const { bytes, entries } = await importOncology(file);
   await ensureWasm();
-  await catalogIndexes.put(store, { id: 'icdo', release: '4th edition', entries, sha256: await sha256(bytes), bytes });
+  return { id: 'icdo', release, entries, sha256: await sha256(bytes), bytes };
+}
+
+async function importCatalog(store: Db, file: File) {
+  await catalogIndexes.put(store, await readOncology(file, '4th edition'));
+}
+
+/**
+ * Install the site's ICD-O-4 copy, unless a copy is stored or the user removed it. `requested` forgets an earlier
+ * removal, not one made during the download. Only the final write uses the catalog queue, so searches do not wait.
+ */
+async function installOncology(requested: boolean): Promise<OncologyInstall> {
+  // Keep this connection: if the local data is cleared during the download, it is closed and the write fails.
+  const store = await getDb();
+  if (requested) await store.clearRemoval('icdo');
+  const block = await store.catalogBlock('icdo');
+  if (block === 'present') return block;
+  const catalog = await catalogDownload('icdo');
+  if (!catalog) return 'unavailable';
+  if (block) return block;
+  const file = new File([(await downloadVerified(catalog)) as BlobPart], catalog.file);
+  const data = await readOncology(file, catalog.release);
+  if (data.entries !== catalog.entries) throw new Error('The ICD-O-4 file does not match its catalog entry.');
+  return (await queued(() => catalogIndexes.put(store, data, true))) ?? 'installed';
 }
 
 async function suggest(query: string, limit: number, source: SearchSource = 'all'): Promise<Suggestion[]> {
@@ -361,6 +397,7 @@ const methods: Record<string, (...a: any[]) => unknown> = {
   suggest,
   catalogVersions: () => withCatalogs((store) => catalogIndexes.versions(store)),
   installCatalog: (id: DownloadCatalogId) => withCatalogs((store) => installCatalog(store, id)),
+  installOncology: (requested: boolean) => installOncology(requested).catch((e) => { throw new Error(describe(e)); }),
   importCatalog: (file: File) => withCatalogs((store) => importCatalog(store, file)),
   removeCatalog: (id: CatalogId) => withCatalogs((store) => catalogIndexes.remove(store, id)),
   catalogSearch: (id: CatalogId, query: string, page: number, limit: number) =>

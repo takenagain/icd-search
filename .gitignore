@@ -10,3 +10,5 @@ test-results/
 playwright-report/
 .DS_Store
 /docker/sws.toml
+# IARC's ICD-O-4 release: never commit it (docs/LICENSING.md)
+icd-o-4_*.zip

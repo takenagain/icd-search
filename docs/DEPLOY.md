@@ -66,6 +66,7 @@ Caching:
 |---|---|---|
 | `/assets/*` (hashed JS, CSS, WASM, SVG) | `public, max-age=31536000, immutable` | file name carries the content hash |
 | `/data/shard-NNN.<sha10>.ndjson` | `public, max-age=31536000, immutable` | content-hashed dataset shards |
+| `/data/icdo.<sha10>.zip` (only with an ICD-O-4 copy) | `public, max-age=31536000, immutable` | content-hashed release file |
 | `/data/manifest.json`, `/data/catalogs.json` | `public, max-age=60, must-revalidate` | how clients notice a new release |
 | `/`, `index.html`, routes, `/favicon.svg`, 404s | `no-cache` | always revalidate; entry point to the hashed files |
 
@@ -83,6 +84,30 @@ app measures progress in decoded bytes, so it works with or without transport co
 Clients that already stored an older dataset see the new `datasetId` on their next visit (manifest max-age 60 s),
 show an update notice and re-download only the shards whose SHA-256 changed. Old hashed files need not be kept.
 
+## Optional ICD-O-4 copy
+
+The app installs ICD-O-4 on each device that has none, if `/data/catalogs.json` lists a copy. The repository, the default
+build and the CI image do not contain one. **IARC's terms require written permission for wider circulation of the file:
+settle that first** ([LICENSING.md](LICENSING.md#icd-o-4)).
+
+Provision it by building the image from the release commit with the official ZIP:
+
+```sh
+ICDO_ZIP=/absolute/path/to/icd-o-4_16_july_2026.zip make image
+```
+
+| Item | Value |
+|---|---|
+| Source | "Download ICD-O-4" on <https://tumourclassification.iarc.who.int/icd-o-4/> |
+| File | `icd-o-4_16_july_2026.zip`, 464,689 bytes |
+| SHA-256 | `395cfef9d039bd2978efefa79f086ba20eb51a4f1ea14fa0b69a44a2943d25d2` (the build refuses any other file) |
+| Served as | `/data/icdo.395cfef9d0.zip`, unmodified, listed in `/data/catalogs.json` |
+| On the device | 2,865 entries: 2,448 morphology codes, 415 topography codes, 2 headings |
+
+Push that image to a private registry and deploy it by digest. Do not upload its `dist/` as a CI artifact. Every later
+image needs the same step: one built without `ICDO_ZIP` stops new installs, but devices keep the copy they have. For a
+new IARC release, update the values in `web/scripts/build-data.mjs`. Devices that already have a copy are not updated.
+
 ## Checks after deploy
 
 ```sh
@@ -90,4 +115,5 @@ curl -si https://icd.francoisvw.com/health                          # 200
 curl -sI -H 'Accept-Encoding: br' https://icd.francoisvw.com/data/manifest.json   # max-age=60, content-encoding: br
 curl -sI https://icd.francoisvw.com/code/8B88.0                     # 200, content-security-policy present
 curl -sI https://icd.francoisvw.com/assets/nope.js                  # 404, cache-control: no-cache
+curl -s https://icd.francoisvw.com/data/icdo.395cfef9d0.zip | shasum -a 256       # only with an ICD-O-4 copy: the digest above
 ```

@@ -32,8 +32,11 @@ by source.
 | **ICHI** | Diagnostic, surgical, rehabilitation and public health interventions from a dated WHO maintenance snapshot |
 | **ICD-O-4** | Tumour morphology and topography codes and terms |
 
-For **ICD-O-4**, follow **Download from IARC** in Catalogs, then select the downloaded ZIP or XLSX with **Import ICD-O-4
-file**. IARC serves the file. Icdex reads and stores it on your device.
+**ICD-O-4** installs by itself after ICD-11 when the site has a copy of IARC's release and the device has none. Copies you
+imported are kept. If the download fails, search still works. Icdex tries again on the next visit, or you can select
+**Download** in Catalogs. A default build has no copy, because IARC's terms apply to it
+([docs/LICENSING.md](docs/LICENSING.md)). On such a site, follow **Download from IARC**, then select the ZIP or XLSX with
+**Import ICD-O-4 file**.
 
 ICF and ICHI entries link to ICD-11 where they share a published WHO Foundation identifier. Medicine entries link to
 ICD-11 codes listed as indications by WHO. Where these links exist, ICD-11 code pages also link back to the installed
@@ -105,7 +108,7 @@ tied to the dataset id, so a new release rebuilds it.
 | Site source code | **MIT**, © 2026 takenagain ([`LICENSE`](LICENSE)) |
 | ICD-11, ICF and ICHI data | © WHO, under **CC BY-ND 3.0 IGO** and the WHO classifications terms |
 | Essential Medicines data | © WHO, under **CC BY 3.0 IGO** and the [eEML terms](https://list.essentialmeds.org/licencing) |
-| User-imported ICD-O-4 | © IARC, under the [IARC terms](https://publications.iarc.who.int/Terms-Of-Use) |
+| ICD-O-4 (not in this repository) | © IARC, under the [IARC terms](https://publications.iarc.who.int/Terms-Of-Use) |
 | Anatomy diagrams | **CC0 1.0** |
 
 [docs/LICENSING.md](docs/LICENSING.md) explains how the site complies with WHO's terms and what to watch (name,

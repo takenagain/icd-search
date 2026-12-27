@@ -53,6 +53,11 @@ headers = { Cache-Control = "public, max-age=60, must-revalidate" }
 source = "/data/catalogs.json"
 headers = { Cache-Control = "public, max-age=60, must-revalidate" }
 
+# The answer can differ per client (docs/DEPLOY.md, "Limited ICD-O-4 delivery"), so no cache may keep it.
+[[advanced.headers]]
+source = "/data/icdo.json"
+headers = { Cache-Control = "no-store" }
+
 # ---- History-API routing -------------------------------------------------------
 # The app uses clean URLs. These are its routes (web/src/router.ts); each is answered with index.html and
 # status 200, and the client router takes over. Codes contain dots (/code/8B88.0), so match by prefix, not extension.

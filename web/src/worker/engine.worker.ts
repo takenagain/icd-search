@@ -305,9 +305,11 @@ async function clear(): Promise<void> {
   await Db.destroy();
 }
 
-/** The site's download for a catalog. ICD-O-4 is optional: a site without a copy does not list it. */
+/** The site's download for a catalog. ICD-O-4 has its own list, because a site can offer it to selected clients only. */
 async function catalogDownload(id: CatalogId): Promise<DownloadCatalog | undefined> {
-  const response = await fetch(`${DATA}catalogs.json`, { cache: 'no-cache' });
+  const response = await (id === 'icdo'
+    ? fetch(`${DATA}icdo.json`, { cache: 'no-store' })
+    : fetch(`${DATA}catalogs.json`, { cache: 'no-cache' }));
   if (!response.ok) throw new Error(`Could not open the catalogs manifest (HTTP ${response.status}).`);
   const manifest = (await response.json()) as { schema: number; catalogs: DownloadCatalog[] };
   if (manifest.schema !== 1 || !Array.isArray(manifest.catalogs)) throw new Error('Unsupported catalogs manifest.');

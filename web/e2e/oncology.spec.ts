@@ -15,13 +15,8 @@ type Answer = 'ok' | 'missing' | 'corrupt' | 'offline';
 /** Control whether the site offers an ICD-O-4 copy, and how it answers the download. */
 async function site(page: Page) {
   const control = { offered: true, answer: 'ok' as Answer, requests: 0, hold: Promise.resolve() };
-  await page.context().route('**/data/catalogs.json', async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
-    json.catalogs = json.catalogs.filter((item: { id: string }) => item.id !== 'icdo');
-    if (control.offered) json.catalogs.push(offer);
-    await route.fulfill({ response, json });
-  });
+  await page.context().route('**/data/icdo.json', (route) =>
+    route.fulfill({ json: { schema: 1, catalogs: control.offered ? [offer] : [] } }));
   await page.context().route('**/data/icdo.*.zip', async (route) => {
     control.requests++;
     await control.hold;
@@ -42,6 +37,31 @@ async function findsOncology(page: Page) {
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page.getByRole('region', { name: 'ICD-O-4 results' }).getByRole('link', { name: 'Synthetic morphology example' })).toBeVisible();
 }
+
+test('a build offers no ICD-O-4 copy, and the answer is never cached', async ({ page, request }) => {
+  const response = await request.get('/data/icdo.json');
+  expect(response.headers()['cache-control']).toBe('no-store');
+  expect(await response.json()).toEqual({ schema: 1, catalogs: [] });
+  expect((await request.get(`/data/${offer.file}`)).status()).toBe(404);
+
+  await openReady(page, '/catalogs');
+  await expect(card(page).getByRole('status')).toHaveText('Available to import');
+});
+
+test('the ICD-O-4 card and entries credit IARC and link to its page', async ({ page }) => {
+  await site(page);
+  await openReady(page, '/catalogs');
+  const source = 'https://tumourclassification.iarc.who.int/icd-o-4/';
+  const credit = card(page).locator('.catalog-credit');
+  await expect(credit).toContainText('International Agency for Research on Cancer (IARC)');
+  await expect(credit.getByRole('link')).toHaveAttribute('href', source);
+
+  await expect(card(page).getByText('Available offline')).toBeVisible();
+  await page.goto('/catalog/icdo/morphology-09999%2F0');
+  const attribution = page.locator('.catalog-attribution');
+  await expect(attribution).toContainText('International Agency for Research on Cancer (IARC)');
+  await expect(attribution.getByRole('link', { name: source })).toHaveAttribute('href', source);
+});
 
 test('a new profile installs ICD-O-4 by itself, and search works while it downloads', async ({ page }) => {
   const control = await site(page);

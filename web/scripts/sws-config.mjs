@@ -14,8 +14,8 @@ for (const f of readdirSync(resolve(dist, 'assets')).filter(plain).sort()) {
   rules.push({ source: `/assets/${f}`, headers: { 'Cache-Control': IMMUTABLE } });
 }
 for (const f of readdirSync(resolve(dist, 'data')).filter(plain).sort()) {
-  if (!/^(?:(?:shard-\d+|icf|medicines|ichi)\.[0-9a-f]{10}\.ndjson|icdo\.[0-9a-f]{10}\.zip)$/.test(f)) continue;
-  rules.push({ source: `/data/${f}`, headers: { 'Cache-Control': IMMUTABLE, 'Content-Type': f.endsWith('.zip') ? 'application/zip' : 'application/x-ndjson' } });
+  if (!/^(shard-\d+|icf|medicines|ichi)\.[0-9a-f]{10}\.ndjson$/.test(f)) continue;
+  rules.push({ source: `/data/${f}`, headers: { 'Cache-Control': IMMUTABLE, 'Content-Type': 'application/x-ndjson' } });
 }
 if (!rules.length) throw new Error('dist/ has no assets: build the site first');
 

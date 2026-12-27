@@ -61,8 +61,8 @@ available in the pinned ICD-11 release.
 
 ## ICD-O-4
 
-ICD-O-4 is © International Agency for Research on Cancer (IARC). It is not in this repository, the default build or the
-CI image. The test workbook contains synthetic records.
+ICD-O-4 is © International Agency for Research on Cancer (IARC). It is not in this repository, any build or the
+published image. The test workbook contains synthetic records.
 
 * **Terms.** [IARC's terms of use](https://publications.iarc.who.int/Terms-Of-Use) allow extracts for research, private
   study, educational or non-commercial purposes with limited circulation. They require "explicit, written permission" for
@@ -70,9 +70,11 @@ CI image. The test workbook contains synthetic records.
   No permission is on record, and the download page and workbooks state no separate licence (checked 27 December 2026).
 * **Why the site needs its own copy.** IARC's download is a form POST without an `Access-Control-Allow-Origin` header, so
   a browser cannot read it from another site.
-* **How a copy is handled.** A deployment can opt in ([DEPLOY.md](DEPLOY.md#optional-icd-o-4-copy)). It then serves IARC's
-  ZIP unmodified. The browser converts the morphology and topography tables for search and stores them on the device.
-  Annexes, rows without a code, and the `Code reference` and `obs` columns are left out.
-* **Attribution.** Each entry page shows "© International Agency for Research on Cancer (IARC), 2026. International
-  Classification of Diseases for Oncology, fourth edition (ICD-O-4)", the source address and a link to IARC's terms.
+* **How a copy is handled.** A deployment can offer the release to selected clients
+  ([DEPLOY.md](DEPLOY.md#limited-icd-o-4-delivery)). It serves IARC's ZIP unmodified, outside this image. The browser
+  converts the morphology and topography tables for search and stores them on the device. Annexes, rows without a code,
+  and the `Code reference` and `obs` columns are left out.
+* **Attribution.** The ICD-O-4 card in Catalogs and each entry page show "© International Agency for Research on Cancer
+  (IARC), 2026. International Classification of Diseases for Oncology, fourth edition (ICD-O-4)", a link to IARC's
+  ICD-O-4 page and a link to IARC's terms.
 * **Without a copy.** Users can download the file from IARC and import it. The import is read on the device.

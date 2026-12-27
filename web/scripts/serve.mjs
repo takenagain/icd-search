@@ -30,13 +30,14 @@ export const CSP = [
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.ndjson': 'application/x-ndjson',
-  '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
+  '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json',
 };
 
 function cacheControl(path) {
   if (path.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
-  if (/^\/data\/(?:(?:shard-\d+|icf|medicines|ichi)\.[0-9a-f]{10}\.ndjson|icdo\.[0-9a-f]{10}\.zip)/.test(path)) return 'public, max-age=31536000, immutable';
+  if (/^\/data\/(shard-\d+|icf|medicines|ichi)\.[0-9a-f]{10}\.ndjson/.test(path)) return 'public, max-age=31536000, immutable';
   if (path === '/data/manifest.json' || path === '/data/catalogs.json') return 'public, max-age=60, must-revalidate';
+  if (path === '/data/icdo.json') return 'no-store';
   return 'no-cache';
 }
 

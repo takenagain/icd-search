@@ -1,7 +1,7 @@
 // Promise RPC to the engine worker.
 import type { Brief, BrowseEntry, BrowseMatches, Detail, Neighbors, SearchResponse, Status, StepEvent, StorageInfo, Suggestion, Manifest } from './types';
 
-import type { CatalogId, CatalogReference, CatalogVersion, DownloadCatalogId, SearchSource } from './catalogs';
+import type { CatalogId, CatalogReference, CatalogVersion, DownloadCatalogId, OncologyInstall, SearchSource } from './catalogs';
 import type { CatalogDetail } from './worker/catalog-indexes';
 
 type Pending = { res: (v: any) => void; rej: (e: Error) => void };
@@ -54,6 +54,8 @@ class Client {
   search = (q: string, page: number, per = 10) => this.call<SearchResponse>('search', q, page, per);
   catalogVersions = () => this.call<CatalogVersion[]>('catalogVersions');
   installCatalog = (id: DownloadCatalogId) => this.call<void>('installCatalog', id);
+  /** Install the site's ICD-O-4 copy if none is stored. `requested`: the user asked, so ignore an earlier removal. */
+  installOncology = (requested = false) => this.call<OncologyInstall>('installOncology', requested);
   importCatalog = (file: File) => this.call<void>('importCatalog', file);
   removeCatalog = (id: CatalogId) => this.call<void>('removeCatalog', id);
   catalogSearch = (id: CatalogId, q: string, page: number, per: number) =>

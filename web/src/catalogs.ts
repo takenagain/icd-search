@@ -31,9 +31,9 @@ export const catalogs = {
   icdo: {
     name: 'ICD-O-4',
     title: 'International Classification of Diseases for Oncology, fourth edition',
-    description: 'Tumour morphology and topography. Import the IARC download to search it on this device.',
+    description: 'Tumour morphology and topography codes and terms.',
     source: 'https://tumourclassification.iarc.who.int/icd-o-4/',
-    attribution: 'International Classification of Diseases for Oncology, fourth edition (ICD-O-4), International Agency for Research on Cancer.',
+    attribution: '© International Agency for Research on Cancer (IARC), 2026. International Classification of Diseases for Oncology, fourth edition (ICD-O-4). https://tumourclassification.iarc.who.int/icd-o-4/',
     license: 'IARC terms of use',
     terms: 'https://publications.iarc.who.int/Terms-Of-Use',
   },
@@ -41,6 +41,8 @@ export const catalogs = {
 
 export type CatalogId = keyof typeof catalogs;
 export type DownloadCatalogId = Exclude<CatalogId, 'icdo'>;
+/** 'unavailable': this site has no ICD-O-4 copy. 'removed': the user removed it, so it is not installed by itself. */
+export type OncologyInstall = 'installed' | 'present' | 'removed' | 'unavailable';
 export type SearchSource = CatalogId | 'icd' | 'all';
 export const catalogIds = Object.keys(catalogs) as CatalogId[];
 
@@ -55,8 +57,7 @@ export interface CatalogVersion {
 }
 
 export interface DownloadCatalog extends CatalogVersion {
-  id: DownloadCatalogId;
-  icdRelease: string;
+  icdRelease?: string; // absent for ICD-O-4, which has no ICD-11 links
   file: string;
   bytes: number;
   sha256: string;

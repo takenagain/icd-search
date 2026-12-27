@@ -59,6 +59,20 @@ extension codes. The Essential Medicines catalog uses WHO's Excel and Word
 exports, with the eEML attribution and the exact published indication codes
 available in the pinned ICD-11 release.
 
-The oncology import reads IARC's official ZIP or XLSX locally. The data inside
-the workbook is subject to IARC's terms. The test workbook contains synthetic
-records. The site serves the importer and the link to the official IARC source.
+## ICD-O-4
+
+ICD-O-4 is © International Agency for Research on Cancer (IARC). It is not in this repository, the default build or the
+CI image. The test workbook contains synthetic records.
+
+* **Terms.** [IARC's terms of use](https://publications.iarc.who.int/Terms-Of-Use) allow extracts for research, private
+  study, educational or non-commercial purposes with limited circulation. They require "explicit, written permission" for
+  "substantial portions" or "wider circulation". Serving the release from a public site falls under that as we read it.
+  No permission is on record, and the download page and workbooks state no separate licence (checked 27 December 2026).
+* **Why the site needs its own copy.** IARC's download is a form POST without an `Access-Control-Allow-Origin` header, so
+  a browser cannot read it from another site.
+* **How a copy is handled.** A deployment can opt in ([DEPLOY.md](DEPLOY.md#optional-icd-o-4-copy)). It then serves IARC's
+  ZIP unmodified. The browser converts the morphology and topography tables for search and stores them on the device.
+  Annexes, rows without a code, and the `Code reference` and `obs` columns are left out.
+* **Attribution.** Each entry page shows "© International Agency for Research on Cancer (IARC), 2026. International
+  Classification of Diseases for Oncology, fourth edition (ICD-O-4)", the source address and a link to IARC's terms.
+* **Without a copy.** Users can download the file from IARC and import it. The import is read on the device.

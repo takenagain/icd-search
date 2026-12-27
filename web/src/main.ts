@@ -121,10 +121,21 @@ async function afterReady() {
   state.manifest = st.manifest;
   ready = true;
   clear(banner);
+  installOncology();
   await render();
   const u = await client.checkUpdate();
   update = u.available ? { available: true } : null;
   showBanner();
+}
+
+/** Runs in the background. A failure shows on the Catalogs page, and the next visit tries again. */
+function installOncology() {
+  state.oncology = client.installOncology();
+  state.oncology.then((result) => {
+    const route = parse(location);
+    // A shared ICD-O-4 link opened before the data was here.
+    if (result === 'installed' && ((route.name === 'catalog' && route.id === 'icdo') || (route.name === 'search' && route.source === 'icdo'))) void render();
+  }, () => {});
 }
 
 async function runUpdate() {

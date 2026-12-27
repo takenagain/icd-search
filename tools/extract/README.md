@@ -81,5 +81,6 @@ agreement on medicine, section and indication as well as an exact ICD-11 code in
 the pinned release. Regenerate when the ICD-11 release changes.
 
 These sources produce `data/catalogs`, which builds into static checksummed
-downloads. ICD-O-4 workbooks stay outside the repository and build. Test the
+downloads. ICD-O-4 workbooks stay outside the repository and the default build;
+[docs/DEPLOY.md](../../docs/DEPLOY.md#optional-icd-o-4-copy) covers adding a copy to a deployment. Test the
 browser import with the ZIP or the main workbook from the [IARC download page](https://tumourclassification.iarc.who.int/icd-o-4/).

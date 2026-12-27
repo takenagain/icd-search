@@ -1,7 +1,7 @@
 import { catalogIds, type CatalogDocument, type CatalogId, type CatalogReference, type CatalogVersion } from '../catalogs';
 import type { Brief, Detail, SearchResponse, Suggestion } from '../types';
 import { IcdEngine } from '../wasm/icd_search.js';
-import type { Db, StoredCatalog } from './db';
+import type { CatalogBlock, Db, StoredCatalog } from './db';
 
 class CatalogIndex {
   private readonly engine = new IcdEngine();
@@ -92,16 +92,23 @@ export class CatalogIndexes {
     return index;
   }
 
-  async put(store: Db, data: StoredCatalog) {
+  /** Store and index a catalog. `automatic` never replaces a stored copy or undoes a removal: it returns the reason. */
+  async put(store: Db, data: StoredCatalog, automatic = false): Promise<CatalogBlock | null> {
     const next = new CatalogIndex(data);
+    let block: CatalogBlock | null;
     try {
-      await store.putCatalog(data);
+      block = await store.putCatalog(data, automatic);
     } catch (error) {
       next.free();
       throw error;
     }
+    if (block) {
+      next.free();
+      return block;
+    }
     this.current.get(data.id)?.free();
     this.current.set(data.id, next);
+    return null;
   }
 
   async remove(store: Db, id: CatalogId) {

@@ -53,8 +53,9 @@ test('finds medicines and interventions from one search form with source-specifi
 test('imports an oncology workbook with no network and retains the import after an invalid replacement', async ({ page }) => {
   await openReady(page, '/catalogs');
   const catalog = page.getByRole('region', { name: 'ICD-O-4', exact: true });
-  await page.context().setOffline(true);
   const input = catalog.getByLabel('Import ICD-O-4 file');
+  await expect(input).toBeEnabled();
+  await page.context().setOffline(true);
   await input.setInputFiles('e2e/data/synthetic-icdo.xlsx');
   await expect(catalog.getByText('Available offline')).toBeVisible();
   await input.setInputFiles({ name: 'invalid.xlsx', mimeType: 'application/zip', buffer: Buffer.from('broken archive') });

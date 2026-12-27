@@ -100,13 +100,13 @@ jobs:
           retention-days: 7
 
   image:
-    name: Image (test, then push on main)
+    name: Image (test)
+    if: github.event_name == 'pull_request'
     needs: [rust, site]
     runs-on: ubuntu-latest
     permissions:
-      contents: write # GitHub shows a draft release only to tokens with write access
-      packages: write
-    steps:
+      contents: read
+    steps: &image-steps
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -171,3 +171,14 @@ jobs:
             echo
             echo "Tags: \`sha-${GITHUB_SHA::12}\`, \`latest\` (package stays private unless changed in GitHub)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The same steps, with the token that the steps marked "main only" need.
+  release:
+    name: Image (test, then push on main)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [rust, site]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # GitHub shows a draft release only to tokens with write access
+      packages: write
+    steps: *image-steps

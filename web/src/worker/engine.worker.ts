@@ -4,7 +4,7 @@ import init, { IcdEngine } from '../wasm/icd_search.js';
 import wasmUrl from '../wasm/icd_search_bg.wasm?url';
 import type { Manifest, Status, StepEvent, StepId, StorageInfo, Suggestion } from '../types';
 import { Db, type MetaRecord, type StoredCatalog } from './db';
-import { isCatalogId, type CatalogId, type DownloadCatalog, type DownloadCatalogId, type OncologyInstall, type SearchSource } from '../catalogs';
+import { defaultSource, isCatalogId, type CatalogId, type DownloadCatalog, type DownloadCatalogId, type OncologyInstall, type SearchSource } from '../catalogs';
 import { CatalogIndexes } from './catalog-indexes';
 import { importOncology } from './import-oncology';
 
@@ -362,18 +362,18 @@ async function installOncology(requested: boolean): Promise<OncologyInstall> {
   if (!catalog) return 'unavailable';
   if (block) return block;
   const file = new File([(await downloadVerified(catalog)) as BlobPart], catalog.file);
-  const data = await readOncology(file, catalog.release);
+  const data = { ...(await readOncology(file, catalog.release)), automatic: !requested };
   if (data.entries !== catalog.entries) throw new Error('The ICD-O-4 file does not match its catalog entry.');
   return (await queued(() => catalogIndexes.put(store, data, true))) ?? 'installed';
 }
 
-async function suggest(query: string, limit: number, source: SearchSource = 'all'): Promise<Suggestion[]> {
+async function suggest(query: string, limit: number, source?: SearchSource): Promise<Suggestion[]> {
   const primary = JSON.parse(need().suggest(query, limit)) as Suggestion[];
   if (source === 'icd') return primary;
   return withCatalogs(async (store) => {
-    if (isCatalogId(source)) return catalogIndexes.suggest(store, [source], query, limit);
+    if (source && isCatalogId(source)) return catalogIndexes.suggest(store, [source], query, limit);
     const installed = await catalogIndexes.versions(store);
-    if (!installed.length) return primary;
+    if ((source ?? defaultSource(installed)) === 'icd') return primary;
     const other = await catalogIndexes.suggest(store, installed.map((item) => item.id), query, 2);
     const extra = other.slice(0, Math.min(3, limit));
     return [...primary.slice(0, limit - extra.length), ...extra];

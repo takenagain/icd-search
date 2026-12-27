@@ -104,13 +104,31 @@ jobs:
     needs: [rust, site]
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write # GitHub shows a draft release only to tokens with write access
       packages: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - uses: actions/download-artifact@v8
         with:
           name: site
+      # IARC's file goes only into the published image: not into Git, pull request runs or workflow artifacts.
+      # docs/DEPLOY.md "ICD-O-4 copy".
+      - name: Download the ICD-O-4 release (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download icd-o-4-2026-07-16 --repo "$GITHUB_REPOSITORY" --pattern icd-o-4_16_july_2026.zip --dir "$RUNNER_TEMP"
+      - name: Add ICD-O-4 to the site (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: web
+        run: ICDO_ZIP="$RUNNER_TEMP/icd-o-4_16_july_2026.zip" npm run build:icdo && npm run build:config
       - name: Build image
         run: docker build -f docker/Dockerfile -t icd-search:ci --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} --label org.opencontainers.image.revision=${{ github.sha }} .
       - name: Run it hardened (read-only rootfs, non-root, no capabilities)
@@ -119,11 +137,12 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/health && break; sleep 1; done
           curl -fsS http://127.0.0.1:8080/health
           test "$(docker inspect -f '{{.Config.User}}' icd)" = "10001:10001"
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+      - name: Check the ICD-O-4 file that the container serves (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          curl -fsS http://127.0.0.1:8080/data/catalogs.json | grep -F '"file": "icdo.395cfef9d0.zip"'
+          curl -fsS -o "$RUNNER_TEMP/served.zip" http://127.0.0.1:8080/data/icdo.395cfef9d0.zip
+          echo "395cfef9d039bd2978efefa79f086ba20eb51a4f1ea14fa0b69a44a2943d25d2  $RUNNER_TEMP/served.zip" | sha256sum -c -
       - name: e2e (desktop + mobile) against the container
         working-directory: web
         env:

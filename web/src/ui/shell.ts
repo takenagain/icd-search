@@ -40,7 +40,7 @@ export function footer(manifest?: Manifest): HTMLElement {
 }
 
 /** Compact top bar used on every page except the home page. */
-export function topBar(query = '', source: SearchSource = 'all'): HTMLElement {
+export function topBar(query = '', source?: SearchSource): HTMLElement {
   const box = SearchBox({ value: query, source });
   return h(
     'header',

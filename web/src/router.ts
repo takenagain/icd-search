@@ -5,7 +5,7 @@ import { isCatalogId, type CatalogId, type SearchSource } from './catalogs';
 
 export type Route =
   | { name: 'home' }
-  | { name: 'search'; q: string; p: number; source: SearchSource }
+  | { name: 'search'; q: string; p: number; source?: SearchSource } // no source: defaultSource()
   | { name: 'catalogs' }
   | { name: 'catalog'; id: CatalogId; key: string }
   | { name: 'code'; key: string }
@@ -18,10 +18,10 @@ export function parse(loc: { pathname: string; search: string }): Route {
   const qs = new URLSearchParams(loc.search);
   if (path === '/') return { name: 'home' };
   if (path === '/search') {
-    const source = qs.get('source') ?? 'all';
+    const source = qs.get('source') ?? '';
     return {
       name: 'search', q: qs.get('q') ?? '', p: Math.max(1, parseInt(qs.get('p') ?? '1', 10) || 1),
-      source: source === 'icd' || isCatalogId(source) ? source : 'all',
+      source: source === 'all' || source === 'icd' || isCatalogId(source) ? source : undefined,
     };
   }
   if (path === '/catalogs') return { name: 'catalogs' };
@@ -41,8 +41,8 @@ export function parse(loc: { pathname: string; search: string }): Route {
 
 export const href = {
   home: () => '/',
-  search: (q: string, p = 1, source: SearchSource = 'all') =>
-    `/search?q=${encodeURIComponent(q)}${p > 1 ? `&p=${p}` : ''}${source === 'all' ? '' : `&source=${source}`}`,
+  search: (q: string, p = 1, source?: SearchSource) =>
+    `/search?q=${encodeURIComponent(q)}${p > 1 ? `&p=${p}` : ''}${source ? `&source=${source}` : ''}`,
   catalogs: () => '/catalogs',
   catalog: (id: CatalogId, key: string) => `/catalog/${id}/${encodeURIComponent(key)}`,
   code: (key: string) => `/code/${encodeURIComponent(key)}`,

@@ -4,14 +4,15 @@ import { footer, page, topBar, fmt } from '../ui/shell';
 import { href } from '../router';
 import { attachPreview } from '../ui/preview';
 import { state } from '../state';
-import { catalogs, isCatalogId, type SearchSource } from '../catalogs';
+import { catalogs, defaultSource, isCatalogId, type SearchSource } from '../catalogs';
 import type { Hit, SearchResponse } from '../types';
 
 const sourceName = (id: SearchSource) => id === 'all' ? 'All' : id === 'icd' ? 'ICD-11' : catalogs[id].name;
 
-export async function resultsView(q: string, p: number, source: SearchSource): Promise<{ el: HTMLElement; title: string }> {
+export async function resultsView(q: string, p: number, requested?: SearchSource): Promise<{ el: HTMLElement; title: string }> {
   const t0 = performance.now();
   const installed = await client.catalogVersions();
+  const source = requested ?? defaultSource(installed);
   const ids = installed.map((item) => item.id);
   const groups: Exclude<SearchSource, 'all'>[] = source === 'all'
     ? ['icd', ...ids]
@@ -52,7 +53,7 @@ export async function resultsView(q: string, p: number, source: SearchSource): P
           h('div', { class: 'results' }, r.hits.map((hit) => result(hit, id))),
           combined
             ? r.total > r.hits.length ? h('p', null, h('a', { href: href.search(q, 1, id) }, `View all ${label} results`)) : null
-            : pager(r, ids.length ? id : source),
+            : pager(r, source === 'icd' ? requested : id),
         );
       }),
     );
@@ -65,7 +66,7 @@ export async function resultsView(q: string, p: number, source: SearchSource): P
       'aria-current': id === source ? 'page' : undefined,
     }, sourceName(id))),
   ) : null;
-  const el = page('results-page', topBar(q, source), h('main', { id: 'main', class: 'res-main' },
+  const el = page('results-page', topBar(q, requested), h('main', { id: 'main', class: 'res-main' },
     h('h1', { class: 'sr-only', tabindex: '-1' }, q ? `Results for ${q}` : 'Search'), nav, body), footer(state.manifest));
   return { el, title: q ? `${q} - Icdex` : 'Icdex' };
 }
@@ -91,7 +92,7 @@ function result(hit: Hit, source: Exclude<SearchSource, 'all'>): HTMLElement {
 }
 
 /** Playful pagination: Icd + one "e" per page + x, with the page numbers underneath. */
-function pager(r: SearchResponse, source: SearchSource): HTMLElement | string {
+function pager(r: SearchResponse, source?: SearchSource): HTMLElement | string {
   if (r.pages <= 1) return '';
   const first = Math.max(1, Math.min(r.page - 4, r.pages - 9));
   const last = Math.min(r.pages, first + 9);

@@ -71,16 +71,4 @@ const catalogPacks = catalogIndex.map((catalog) => {
   return { ...catalog, ...publish(file, body) };
 });
 console.log(`catalogs: ${catalogPacks.map((catalog) => `${catalog.id} ${catalog.br} br`).join(', ')}`);
-
-// Optional: ICDO_ZIP=/absolute/path/to/icd-o-4_16_july_2026.zip adds IARC's unmodified ICD-O-4 release to this build.
-// CI does this for the published image: docs/DEPLOY.md. IARC's terms apply to a public copy: docs/LICENSING.md.
-if (process.env.ICDO_ZIP) {
-  const release = { id: 'icdo', release: '4th edition, 16 July 2026', entries: 2865, sha256: '395cfef9d039bd2978efefa79f086ba20eb51a4f1ea14fa0b69a44a2943d25d2' };
-  const body = readFileSync(process.env.ICDO_ZIP);
-  if (sha(body) !== release.sha256) throw new Error('ICDO_ZIP: checksum differs from the ICD-O-4 release of 16 July 2026');
-  const file = `icdo.${release.sha256.slice(0, 10)}.zip`;
-  writeFileSync(join(outDir, file), body);
-  catalogPacks.push({ ...release, file, bytes: body.length });
-  console.log(`catalogs: icdo ${body.length} bytes from ICDO_ZIP`);
-}
 writeFileSync(join(outDir, 'catalogs.json'), JSON.stringify({ schema: 1, catalogs: catalogPacks }, null, 2) + '\n');

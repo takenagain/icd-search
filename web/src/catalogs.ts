@@ -54,6 +54,13 @@ export interface CatalogVersion {
   id: CatalogId;
   release: string;
   entries: number;
+  /** Installed without a request from the user. */
+  automatic?: boolean;
+}
+
+/** What a search covers if the user did not choose. A catalog that arrived by itself does not change it from ICD-11. */
+export function defaultSource(installed: CatalogVersion[]): 'icd' | 'all' {
+  return installed.some((item) => !item.automatic) ? 'all' : 'icd';
 }
 
 export interface DownloadCatalog extends CatalogVersion {

@@ -97,10 +97,11 @@ IARC's terms apply to it ([LICENSING.md](LICENSING.md#icd-o-4)).
 | Served as | `/data/icdo.395cfef9d0.zip`, unmodified, listed in `/data/catalogs.json` |
 | On the device | 2,865 entries: 2,448 morphology codes, 415 topography codes, 2 headings |
 
-**In CI.** The ZIP is not in Git. It is an asset of the draft release `icd-o-4-2026-07-16` in this repository, which only
-people and tokens with write access can see. Keep that release a draft. CI reads it for `main` and for pull requests from
-this repository. A pull request from a fork builds without it. If the asset is missing, CI fails, so an image cannot lose
-the catalog unnoticed.
+**In CI.** The ZIP is not in Git. It is an asset of the draft release `icd-o-4-2026-07-16` in this repository, which
+only people and tokens with write access can see. Keep that release a draft. On `main`, the image job adds the file to
+the site after it downloads the site artifact, then checks that the container serves it. Pull request runs and workflow
+artifacts never have the file. If the asset is missing, the job fails before it pushes, so an image cannot lose the
+catalog unnoticed.
 
 **Locally**, a build has no copy unless you supply the file:
 
@@ -108,9 +109,10 @@ the catalog unnoticed.
 ICDO_ZIP=/absolute/path/to/icd-o-4_16_july_2026.zip make build
 ```
 
-**A new IARC release.** Create a draft release with the new file, then update its name in `.github/workflows/ci.yml` and the
-values in `web/scripts/build-data.mjs`. Devices that already have a copy are not updated. To withdraw the copy, remove the
-`ICDO_ZIP` line from the workflow: new installs stop, but devices keep the copy they have.
+**A new IARC release.** Create a draft release with the new file, then update the names and SHA-256 in
+`.github/workflows/ci.yml` and the values in `web/scripts/add-icdo.mjs`. Devices that already have a copy are not
+updated. To withdraw the copy, remove the three ICD-O-4 steps from the workflow: new installs stop, but devices keep the
+copy they have.
 
 ## Checks after deploy
 
